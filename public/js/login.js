@@ -2,7 +2,7 @@ import { $, api } from "/js/comum.js";
 
 const volta = (() => { // só caminhos deste site
   const v = new URLSearchParams(location.search).get("volta") || "/palco";
-  return /^\/[a-z0-9/-]*$/i.test(v) ? v : "/palco";
+  return /^\/(?!\/)[a-z0-9/-]*$/i.test(v) ? v : "/palco"; // "//algo" levaria para outro site
 })();
 
 api("/api/eu").then((d) => { if (d.admin) location.replace(volta); }).catch(() => {});

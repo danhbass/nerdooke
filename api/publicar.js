@@ -1,8 +1,8 @@
 // POST /api/publicar  {canal: "p" | "e", sala?, msg}
-// O ntfy.sh recusa mensagens enviadas direto do navegador; então elas passam por aqui.
+// O ntfy.sh recusa mensagens enviadas direto do navegador; então elas passam por aqui, e saem assinadas.
 //  - canal "p" (pedidos para a TV): precisa do convite da sala (cabeçalho X-Convite) ou da sessão do admin.
 //  - canal "e" (estado da sala, que os celulares leem): só o admin (a TV).
-import { Erro, conviteValido, corpo, ehAdmin, json, postSeguro, rota } from "./_comum.js";
+import { Erro, conviteValido, corpo, ehAdmin, envelope, idDono, json, postSeguro, rota } from "./_comum.js";
 
 const NTFY = (process.env.NTFY_URL || "https://ntfy.sh").replace(/\/$/, "");
 
@@ -15,9 +15,15 @@ export default rota(async (req, res) => {
   if (!sala) throw new Erro(401, "Convite da sala inválido ou vencido. Leia o QR code da TV de novo.");
   if (d.canal !== "p" && d.canal !== "e") throw new Erro(400, "canal inválido");
   if (d.canal === "e" && !admin) throw new Erro(403, "só a TV publica o estado da sala");
-  const texto = JSON.stringify(d.msg ?? null);
-  if (!d.msg || typeof d.msg !== "object" || texto.length > 4000) throw new Erro(400, "mensagem inválida");
-  const r = await fetch(`${NTFY}/nerdooke_${sala}_${d.canal}`, { method: "POST", body: texto, signal: AbortSignal.timeout(8000) })
+  if (!d.msg || typeof d.msg !== "object" || Array.isArray(d.msg)) throw new Erro(400, "mensagem inválida");
+  let msg = d.msg;
+  if (d.canal === "p" && msg.dono !== undefined) { // o dono secreto do celular não vai para o ntfy
+    if (typeof msg.dono !== "string" || !/^[a-z0-9]{16,40}$/.test(msg.dono)) throw new Erro(400, "celular inválido");
+    msg = { ...msg, dono: idDono(sala, msg.dono) };
+  }
+  const corpoNtfy = envelope(sala, d.canal, JSON.stringify(msg));
+  if (corpoNtfy.length > 4000) throw new Erro(413, "mensagem grande demais"); // o ntfy aceita até 4 KB
+  const r = await fetch(`${NTFY}/nerdooke_${sala}_${d.canal}`, { method: "POST", body: corpoNtfy, signal: AbortSignal.timeout(8000) })
     .catch(() => { throw new Erro(502, "o ntfy.sh não respondeu"); });
   if (r.status === 429) throw new Erro(429, "muitas mensagens: espere um pouco");
   if (!r.ok) throw new Erro(502, `o ntfy.sh recusou a mensagem (${r.status})`);

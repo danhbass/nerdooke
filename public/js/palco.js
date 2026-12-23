@@ -18,12 +18,10 @@ const st = {
   tons: salvo.tons || {},
   qr: salvo.qr || "nenhum",
   volume: salvo.volume ?? 100,
-  historico: salvo.historico || {},
 };
 function guardar() {
   gravarJSON("palco", { sala: st.sala, convite: st.convite, exp: st.exp, fila: st.fila, agora: st.agora,
-    vistos: st.vistos.slice(-300), ultimoPedido: st.ultimoPedido, tons: st.tons, qr: st.qr, volume: st.volume,
-    historico: st.historico });
+    vistos: st.vistos.slice(-300), ultimoPedido: st.ultimoPedido, tons: st.tons, qr: st.qr, volume: st.volume });
 }
 
 let ligado = false, player = null, playerPronto = null, chamando = null, contagemTimer = null;
@@ -40,6 +38,16 @@ async function iniciar() {
   desenhar();
   conectar();
   publicarEstado(true);
+  // palco aberto por dias: renova o convite antes de vencer (a sala e a fila continuam; só o QR muda)
+  setInterval(async () => {
+    const antes = st.convite;
+    try { await garantirSala(); } catch { return; }
+    if (st.convite !== antes) { $("#qr-canto").innerHTML = ""; desenhar(); }
+  }, 6 * 3600e3);
+  // guarda onde a música está: se o palco for recarregado, ela continua dali
+  setInterval(() => {
+    if (st.agora && yt.estado() === 1) { st.agora.pos = Math.floor(yt.tempo()); guardar(); }
+  }, 5000);
 }
 
 async function garantirSala(nova = false) {
@@ -61,14 +69,21 @@ function conectar() {
 }
 
 // ---------------------------------------------------------------- pedidos dos celulares
+// Só chegam aqui mensagens com a assinatura de /api/publicar (veja abrir() em comum.js). O "dono" é a versão
+// embaralhada que a função põe no lugar do código secreto do celular.
 const ehUid = (x) => typeof x === "string" && /^[a-z0-9]{8,24}$/.test(x);
-const ehDono = (x) => typeof x === "string" && /^[a-z0-9]{16,40}$/.test(x);
+const ehDono = (x) => typeof x === "string" && /^[A-Za-z0-9_-]{22}$/.test(x);
+const assinaturasVistas = new Set(); // a mesma mensagem reenviada ao ntfy não vale duas vezes
 const texto = (x, n) => (typeof x === "string" ? x.replace(/\s+/g, " ").trim().slice(0, n) : "");
 
 let ultimoOi = 0;
-function receberPedido(m, id) {
+function receberPedido(m, id, { t = 0, a = "" } = {}) {
   st.ultimoPedido = id;
-  if (!m || typeof m !== "object") return guardar();
+  if (!m || typeof m !== "object" || assinaturasVistas.has(a)) return guardar();
+  assinaturasVistas.add(a);
+  if (assinaturasVistas.size > 500) assinaturasVistas.delete(assinaturasVistas.values().next().value);
+  // tirar da fila e controlar a vez só valem na hora (10 min de folga para o relógio da TV)
+  if ((m.tipo === "remover" || m.tipo === "ctl") && Math.abs(Date.now() - t) > 600e3) return guardar();
   if (m.tipo === "pedir") {
     const v = m.v || {};
     if (!ehUid(m.u) || !ehDono(m.dono) || !/^[A-Za-z0-9_-]{11}$/.test(v.id || "")) return guardar();
@@ -80,7 +95,7 @@ function receberPedido(m, id) {
     else if (st.fila.filter((x) => x.dono === m.dono).length >= MAX_POR_PESSOA) recusar(`Cada celular pode ter até ${MAX_POR_PESSOA} músicas esperando.`);
     else {
       st.fila.push({ uid: m.u, dono: m.dono, nome, pedido: Date.now(),
-        video: { id: v.id, titulo: texto(v.t, 150) || "Vídeo do YouTube", canal: texto(v.c, 80), dur: Number(v.d) || 0 },
+        video: { id: v.id, titulo: texto(v.t, 150) || "Vídeo do YouTube", canal: texto(v.c, 80), dur: Math.max(0, Math.min(7200, Math.round(Number(v.d) || 0))) },
         tom: Number.isInteger(m.tom) ? Math.max(-12, Math.min(12, m.tom)) : null });
     }
   } else if (m.tipo === "remover") {
@@ -116,7 +131,8 @@ function publicarEstado(ja = false) {
       prox: chamando?.uid || null,
       fila: st.fila.map((x) => ({ u: x.uid, n: x.nome, t: x.video.titulo.slice(0, 70), d: x.video.dur })),
       total: st.fila.length, recusados: st.recusados };
-    while (JSON.stringify(est).length > 3800 && est.fila.length) est.fila.pop(); // o ntfy aceita até 4 KB
+    // o ntfy aceita até 4 KB, e a assinatura e as aspas escapadas ocupam uma parte
+    while (JSON.stringify(est).length > 3000 && est.fila.length) est.fila.pop();
     try { await publicar("e", est, { sala: st.sala }); }
     catch (e) { toast("Não deu para avisar os celulares: " + e.message, 4000); pubPendente = true; setTimeout(() => publicarEstado(), 8000); }
   }, ja ? 0 : 700);
@@ -164,11 +180,6 @@ function comecar(item) {
 }
 
 function terminar() {
-  if (st.agora) {
-    const h = st.historico[st.agora.video.id] || { t: st.agora.video.titulo, n: 0 };
-    h.n += 1;
-    st.historico[st.agora.video.id] = h;
-  }
   st.agora = null;
   yt.parar();
   aplicarTom();
@@ -278,18 +289,23 @@ function mudarTom(d) {
 }
 
 // A janela do som entrega a captura dela mesma. Se já estava tocando direto no palco, continua de onde parou.
-window.__palcoCaptura = (stream, quem) => {
-  if (tomCap?.ativo) { stream.getTracks().forEach((t) => t.stop()); return; }
+window.__palcoCaptura = async (stream, quem) => {
+  if (tomCap?.ativo || ligandoTom) { stream.getTracks().forEach((t) => t.stop()); return; }
+  ligandoTom = true;
+  try { await ligarCaptura(stream, quem); } finally { ligandoTom = false; }
+};
+let ligandoTom = false;
+async function ligarCaptura(stream, quem) {
   if (quem) janela = quem; // depois de recarregar o palco, a janelinha que já estava aberta se apresenta
   const tempo = yt.tempo();
-  try { tomCap = usarCaptura({ stream, video: $("#tela"), volume: st.volume, aoCair: tomCaiu }); }
+  try { tomCap = await usarCaptura({ stream, video: $("#tela"), volume: st.volume, aoCair: tomCaiu }); }
   catch (e) { stream.getTracks().forEach((t) => t.stop()); toast(e.message, 6000); $("#ligar-erro").textContent = e.message; return; }
   aplicarTom();
   desenharTom();
   if (!ligado) { passo(3); return; }
   toast("Mudança de tom ligada");
   if (st.agora) tocarVideo(st.agora.video.id, Math.max(0, Math.floor(tempo) - 1));
-};
+}
 
 function tomCaiu() { // o compartilhamento parou (janela fechada ou "Parar de compartilhar")
   let tempo = 0;
@@ -392,7 +408,7 @@ function ligarPalco() {
   $("#ligar").classList.add("escondido");
   document.documentElement.requestFullscreen?.().catch(() => {});
   if (!usaJanela()) carregarApiYT();
-  if (st.agora) tocarVideo(st.agora.video.id); // voltou no meio de uma música
+  if (st.agora) tocarVideo(st.agora.video.id, Math.max(0, (st.agora.pos || 0) - 2)); // voltou no meio de uma música
   else verificarFila();
 }
 function passo(n) {

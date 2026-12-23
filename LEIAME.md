@@ -23,12 +23,12 @@ celular / palco ──/api/busca──► API do YouTube (resposta guardada 7 di
 ```
 
 - Cada sala tem um código longo e aleatório. O QR code leva um **convite assinado** que vale 7 dias. O palco renova o convite sozinho, e ⚙ → "Nova sala" troca o código (os links antigos param de funcionar).
-- O [ntfy.sh](https://ntfy.sh) é um serviço gratuito de mensagens. Ele não aceita envios direto do navegador, então os envios passam pela função `/api/publicar`. Lá, quem tem o convite só pode mandar pedidos, e só o admin pode publicar o estado da sala.
+- O [ntfy.sh](https://ntfy.sh) é um serviço gratuito de mensagens. Ele não aceita envios direto do navegador, então os envios passam pela função `/api/publicar`. Lá, quem tem o convite só pode mandar pedidos, e só o admin pode publicar o estado da sala. Cada envio sai assinado (veja “Segurança e privacidade”).
 - Dois PCs com o palco aberto têm cada um a sua sala e a sua fila. O QR code de cada TV leva para a fila certa.
 
 ## Publicar na Vercel (grátis)
 
-1. **Gere a senha do admin** neste computador (precisa do Node 20 ou mais novo):
+1. **Gere a senha do admin** neste computador (precisa do Node 20 ou mais novo; na Vercel roda o 24):
    ```bash
    cd "/mnt/de481cbc-cee2-46d2-bd19-e998187a4b38/acervo/nerdookê_compact" && node ferramentas/gerar-hash.mjs
    ```
@@ -98,7 +98,7 @@ Quando chega a vez de alguém, a TV mostra **"Próximo cantor"** com contagem de
 - **Quando a cota acaba** (ou se a chave não foi configurada), a busca passa sozinha para a **busca gratuita**: a mesma que o site do YouTube faz, sem chave e sem limite fixo. Depois de esgotar a cota, a API só é tentada de novo uma hora depois. A cota zera à meia-noite do Pacífico (5h em Brasília). Essa busca gratuita não é um serviço oficial: o YouTube pode mudá-la ou limitar os servidores da Vercel sem aviso. Ela também não informa se o vídeo pode tocar fora do YouTube (o palco pula os que não podem).
 - **ntfy.sh:** mensagens de até 4 KB, guardadas por 12 horas, com limite de envios por endereço de internet. Todos os envios saem dos servidores da Vercel. Se o ntfy.sh limitar ou bloquear esses endereços, a fila para de sincronizar. Isso **não pôde ser testado antes do deploy**. Se acontecer, dá para apontar para outro servidor ntfy: `NTFY_URL` na Vercel e `NTFY` em `public/js/comum.js`, mais o `connect-src` em `vercel.json`.
 - **Vídeos:** tocam com os anúncios do YouTube. Alguns canais não deixam o vídeo tocar fora do YouTube; o palco pula esses.
-- **Tom:** só no Chrome ou Edge do computador; em outros navegadores, o vídeo toca no tom original. O som sai uma fração de segundo depois da imagem por causa do processamento. A pergunta de compartilhar volta toda vez que o palco é recarregado. A imagem passa pela captura, então pode ficar um pouco menos nítida que o vídeo direto.
+- **Tom:** só no Chrome ou Edge do computador; em outros navegadores, o vídeo toca no tom original. O som sai uns 45 milésimos de segundo depois da imagem por causa do processamento (feito num AudioWorklet, separado da tela, para não falhar quando o palco está ocupado). A pergunta de compartilhar volta toda vez que o palco é recarregado. A imagem passa pela captura, então pode ficar um pouco menos nítida que o vídeo direto.
 - **Regras do YouTube:** os termos para desenvolvedores não permitem que um site modifique o som dos vídeos. Mudar o tom é para uso em casa e por sua conta; para uso público ou comercial, não use.
 - **Fila:** até 100 músicas, e até 3 esperando por celular. A fila fica no navegador do palco: se ele for limpo ou trocado, a fila recomeça.
 
@@ -108,5 +108,8 @@ Quando chega a vez de alguém, a TV mostra **"Próximo cantor"** com contagem de
 - A sessão do admin é um cookie `HttpOnly`, `Secure` e `SameSite=Strict`, assinado com o `SEGREDO`, que vale 30 dias. As funções só aceitam POST em JSON vindo do próprio site.
 - O site não pode ser embutido em outros sites e tem uma política de conteúdo restrita (sem scripts de fora, só os do YouTube).
 - **O que passa pelo ntfy.sh:** os nomes que as pessoas digitam e os títulos das músicas da sala, guardados lá por até 12 horas. Quem tem o QR code consegue ler a fila. Para uma festa entre amigos isso é aceitável, mas não use nomes completos ou dados sensíveis.
-- Um convidado com o QR code consegue mexer na fila mandando mensagens direto ao ntfy, fora do site. O palco aceita de cada celular só o que é dele (pedir, tirar o próprio pedido, controlar a própria vez).
+- **Mensagens assinadas:** qualquer um que saiba o nome da sala consegue mandar mensagens direto ao ntfy, fora do site. Por isso toda mensagem que passa por `/api/publicar` sai assinada (ECDSA P-256, com uma chave derivada do `SEGREDO`; a chave pública está em `/api/chave`). O palco e os celulares ignoram o que não tem assinatura válida, e o palco não aceita a mesma mensagem duas vezes.
+- **Cada celular só mexe no que é dele** (tirar o próprio pedido, controlar a própria vez). O celular guarda um código secreto; no ntfy aparece só uma versão embaralhada dele, que não serve para se passar pelo celular.
+- O que um convidado com o QR code ainda consegue: ler a fila e pedir músicas (até 3 por celular, mas pode abrir vários navegadores). Para uma festa entre amigos isso é aceitável; se alguém abusar, use ⚙ → **Nova sala**.
+- **Node da Vercel fixado na versão 24.x** (`package.json`), que recebe as correções de segurança. Em dezembro de 2026 foram verificadas as CVEs do Node (alteração de 9/12, nenhuma afeta as funções usadas aqui; a falha do `JSON.parse` de 17/12 é só do Node 26). O gerador de QR code e o SoundTouch JS não têm CVEs registradas.
 - Nenhuma dependência externa é instalada (sem `node_modules`). As únicas bibliotecas são o gerador de QR code (MIT) e o SoundTouch (LGPL), que muda o tom, ambas copiadas na pasta.

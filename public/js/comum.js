@@ -47,10 +47,10 @@ export const NTFY = "https://ntfy.sh";
 export const topicoPedidos = (sala) => `nerdooke_${sala}_p`;
 export const topicoEstado = (sala) => `nerdooke_${sala}_e`;
 
-// O ntfy.sh não aceita envios direto do navegador: eles passam pela função /api/publicar.
+// O ntfy.sh não aceita envios direto do navegador: eles passam pela função /api/publicar, que assina cada um.
 // canal "p" = pedidos para a TV (convite da sala); canal "e" = estado da sala (só a TV, com a sessão do admin).
 export async function publicar(canal, msg, { sala, convite } = {}) {
-  if (JSON.stringify(msg).length > 4000) throw new Error("mensagem grande demais");
+  if (JSON.stringify(msg).length > 3500) throw new Error("mensagem grande demais");
   for (let tentativa = 0; ; tentativa++) {
     try {
       return (await api("/api/publicar", { corpo: { canal, sala, msg }, convite })).id;
@@ -61,19 +61,40 @@ export async function publicar(canal, msg, { sala, convite } = {}) {
   }
 }
 
-// a última mensagem do tópico (ou null)
+// Confere a assinatura que /api/publicar pôs. Mensagem mandada direto ao ntfy (sem assinatura certa) → null.
+let chaveP = null;
+const chave = () => (chaveP ??= api("/api/chave")
+  .then((jwk) => crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]))
+  .catch((e) => { chaveP = null; throw e; }));
+const deB64 = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+export async function abrir(texto, topico) {
+  try {
+    const e = JSON.parse(texto);
+    if (`nerdooke_${e.s}_${e.c}` !== topico || typeof e.m !== "string" || typeof e.a !== "string" || !Number.isFinite(e.t)) return null;
+    const ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, await chave(), deB64(e.a),
+      new TextEncoder().encode(`nerdooke|${e.s}|${e.c}|${e.t}|${e.m}`));
+    return ok ? { dados: JSON.parse(e.m), t: e.t, a: e.a } : null;
+  } catch { return null; }
+}
+
+// a última mensagem assinada do tópico (ou null)
 export async function ultima(topico, desde = "12h") {
   const r = await fetch(`${NTFY}/${topico}/json?poll=1&since=${encodeURIComponent(desde)}`, { signal: AbortSignal.timeout(10000) });
   if (!r.ok) throw new Error(`ntfy ${r.status}`);
-  const linhas = (await r.text()).trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((m) => m.event === "message");
-  const m = linhas.at(-1);
-  return m ? { id: m.id, dados: JSON.parse(m.message) } : null;
+  const linhas = (await r.text()).trim().split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return {}; } })
+    .filter((m) => m.event === "message");
+  for (const m of linhas.reverse()) {
+    const v = await abrir(m.message, topico);
+    if (v) return { id: m.id, ...v };
+  }
+  return null;
 }
 
-// ouve um tópico; chama fn(dados, id) a cada mensagem. Reconecta sozinho. Devolve uma função para parar.
+// ouve um tópico; chama fn(dados, id, {t, a}) a cada mensagem assinada, na ordem em que chegaram.
+// Reconecta sozinho. Devolve uma função para parar.
 export function ouvir(topico, fn, { desde, aoMudarConexao } = {}) {
-  let es, parado = false, ultimoId = desde, espera = 1000;
-  const abrir = () => {
+  let es, parado = false, ultimoId = desde, espera = 1000, ordem = Promise.resolve();
+  const conectar = () => {
     if (parado) return;
     es = new EventSource(`${NTFY}/${topico}/sse${ultimoId ? `?since=${encodeURIComponent(ultimoId)}` : ""}`);
     es.onopen = () => { espera = 1000; aoMudarConexao?.(true); };
@@ -81,16 +102,18 @@ export function ouvir(topico, fn, { desde, aoMudarConexao } = {}) {
       let m; try { m = JSON.parse(ev.data); } catch { return; }
       if (m.event !== "message") return;
       ultimoId = m.id;
-      let dados; try { dados = JSON.parse(m.message); } catch { return; }
-      fn(dados, m.id);
+      ordem = ordem.then(async () => {
+        const v = await abrir(m.message, topico);
+        if (v && !parado) fn(v.dados, m.id, v);
+      }).catch((e) => console.error(e));
     };
     es.onerror = () => {
       es.close();
       aoMudarConexao?.(false);
-      if (!parado) setTimeout(abrir, espera);
+      if (!parado) setTimeout(conectar, espera);
       espera = Math.min(espera * 2, 30000);
     };
   };
-  abrir();
+  conectar();
   return () => { parado = true; es?.close(); };
 }

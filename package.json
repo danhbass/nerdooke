@@ -4,7 +4,7 @@
   "private": true,
   "description": "nerdookê compacto: videokê com vídeos do YouTube, fila pelo celular e palco na TV",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": { "node": "24.x" },
   "scripts": {
     "dev": "node ferramentas/servidor-local.mjs",
     "senha": "node ferramentas/gerar-hash.mjs"

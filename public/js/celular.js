@@ -2,20 +2,27 @@
 import { $, $$, aleatorio, api, esc, gravarJSON, lerJSON, mmss, ouvir, publicar, toast, topicoEstado, ultima } from "/js/comum.js";
 
 // ---------------------------------------------------------------- convite (vem no QR code, depois do #)
-const doLink = decodeURIComponent(location.hash.slice(1));
+let doLink = "";
+try { doLink = decodeURIComponent(location.hash.slice(1)); } catch { /* link estragado: vale o convite guardado */ }
 if (/^[A-Za-z0-9_-]{20}\.\d+\.[A-Za-z0-9_-]+$/.test(doLink)) {
   localStorage.setItem("convite", doLink);
   history.replaceState(null, "", location.pathname); // o convite não fica à mostra na barra de endereço
 }
 const convite = localStorage.getItem("convite") || "";
 const [sala, exp] = convite.split(".");
-const valido = Boolean(sala) && Number(exp) > Date.now();
+let recusado = false; // o servidor disse que o convite não vale mais (venceu ou a TV criou uma sala nova)
+const valido = () => Boolean(sala) && Number(exp) > Date.now() && !recusado;
 let dono = localStorage.getItem("dono");
 if (!/^[a-z0-9]{16,40}$/.test(dono || "")) { dono = aleatorio(24); localStorage.setItem("dono", dono); }
 const chaveMeus = `meus_${sala}`;
 let meus = lerJSON(chaveMeus, []);
 const guardarMeus = () => gravarJSON(chaveMeus, meus.slice(-30));
-const enviar = (msg) => publicar("p", msg, { convite }); // pedido para a TV
+function conviteRecusado(e) {
+  if (e?.status !== 401) return;
+  recusado = true;
+  desenhar();
+}
+const enviar = (msg) => publicar("p", msg, { convite }).catch((e) => { conviteRecusado(e); throw e; }); // pedido para a TV
 
 let estado = null, aba = "escolher", karaoke = localStorage.getItem("karaoke") !== "0";
 const aguardando = new Map(); // uid → timer (pedido enviado, esperando a TV confirmar)
@@ -72,10 +79,14 @@ function restante() { // quanto falta da música atual (s)
 }
 
 function desenhar() {
-  $("#sem-sala").classList.toggle("escondido", valido);
-  $("#abas").classList.toggle("escondido", !valido);
-  $("#aba-escolher").classList.toggle("escondido", !valido || aba !== "escolher");
-  $("#aba-fila").classList.toggle("escondido", !valido || aba !== "fila");
+  const ok = valido();
+  $("#sem-sala").classList.toggle("escondido", ok);
+  if (!ok && convite) $("#sem-sala p").textContent = "Este convite venceu. Leia o QR code da TV de novo.";
+  $("#abas").classList.toggle("escondido", !ok);
+  $("#aba-escolher").classList.toggle("escondido", !ok || aba !== "escolher");
+  $("#aba-fila").classList.toggle("escondido", !ok || aba !== "fila");
+  for (const id of ["#vez", "#proximo", "#agora"]) if (!ok) $(id).classList.add("escondido");
+  if (!ok) return;
   $$("#abas [data-aba]").forEach((b) => b.classList.toggle("ativo", b.dataset.aba === aba));
   const e = estado, fila = e?.fila || [];
   $("#n-fila").textContent = e?.total ? `(${e.total})` : "";
@@ -123,6 +134,7 @@ async function buscar(q) {
       <span class="info"><b>${esc(v.titulo)}</b><small>${esc(v.canal)}${v.dur ? ` · ${mmss(v.dur)}` : ""}</small></span></button>`).join("")
       || `<p class="apagado">Nada encontrado. Tente outro nome${karaoke ? " ou desligue \"Só karaokê\"" : ""}.</p>`;
   } catch (e) {
+    conviteRecusado(e);
     $("#resultados").innerHTML = `<p class="erro">${esc(e.message)}</p>`;
   }
 }
@@ -229,5 +241,4 @@ $("#abas").addEventListener("click", (ev) => { const b = ev.target.closest("[dat
 $("#b-karaoke").classList.toggle("ativo", karaoke);
 $("#b-karaoke").setAttribute("aria-pressed", String(karaoke));
 desenhar();
-if (valido) { conectar(); setInterval(desenhar, 30000); } // o "em ~N min" anda sozinho
-else if (convite) $("#sem-sala").querySelector("p").textContent = "Este convite venceu. Leia o QR code da TV de novo.";
+if (valido()) { conectar(); setInterval(desenhar, 30000); } // o "em ~N min" anda sozinho (e o convite vencido aparece)

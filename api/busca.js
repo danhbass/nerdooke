@@ -85,7 +85,8 @@ export default rota(async (req, res) => {
   if (chave && Date.now() > semCotaAte) {
     try { itens = await buscarApi(q, chave); }
     catch (e) {
-      if (e.status === 429) semCotaAte = Date.now() + 3600e3; // cota acabou: nem tenta a API por 1 hora
+      // cota acabou: nem tenta a API por 1 hora; outro erro (chave errada, YouTube fora): 5 minutos
+      semCotaAte = Date.now() + (e.status === 429 ? 3600e3 : 300e3);
       console.warn("API do YouTube falhou, usando a busca gratuita:", e.message);
     }
   }
