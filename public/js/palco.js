@@ -6,8 +6,16 @@ import { abrirJanela, temSuporte, usarCaptura } from "/js/tom.js";
 
 const MAX_FILA = 100, MAX_POR_PESSOA = 3, SEGUNDOS_CHAMADA = 8;
 
+// Palco emprestado: o admin criou o link /palco#p=<token> para outra pessoa. Ela abre sem login, só esta sala.
+const TOKEN = new URLSearchParams(location.hash.slice(1)).get("p") || "";
+const EMPRESTADO = /^[A-Za-z0-9_-]{20}\.\d+\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+$/.test(TOKEN);
+const P = EMPRESTADO ? TOKEN : undefined; // vai no cabeçalho X-Palco
+const CHAVE = EMPRESTADO ? `palco_${TOKEN.split(".")[0]}` : "palco";
+window.__palcoId = aleatorio(10); // a janelinha do som usa para notar que o palco foi recarregado
+const dataLonga = (ms) => new Date(ms).toLocaleString("pt-BR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+
 // ---------------------------------------------------------------- estado guardado no navegador da TV
-const salvo = lerJSON("palco", {});
+const salvo = lerJSON(CHAVE, {});
 const st = {
   sala: salvo.sala || null, convite: salvo.convite || null, exp: salvo.exp || 0,
   fila: Array.isArray(salvo.fila) ? salvo.fila : [],
@@ -20,7 +28,7 @@ const st = {
   volume: salvo.volume ?? 100,
 };
 function guardar() {
-  gravarJSON("palco", { sala: st.sala, convite: st.convite, exp: st.exp, fila: st.fila, agora: st.agora,
+  gravarJSON(CHAVE, { sala: st.sala, convite: st.convite, exp: st.exp, fila: st.fila, agora: st.agora,
     vistos: st.vistos.slice(-300), ultimoPedido: st.ultimoPedido, tons: st.tons, qr: st.qr, volume: st.volume });
 }
 
@@ -31,9 +39,21 @@ let pararDeOuvir = null;
 // ---------------------------------------------------------------- admin e sala
 async function iniciar() {
   let eu;
-  try { eu = await api("/api/eu"); } catch { eu = { admin: false }; }
-  if (!eu.admin) { location.replace("/login?volta=/palco"); return; }
-  if (!eu.youtube) $("#espera-dica").textContent = "Sem chave do YouTube (YOUTUBE_API_KEY): usando só a busca gratuita.";
+  try { eu = await api("/api/eu", { palco: P }); } catch { eu = { admin: false }; }
+  if (EMPRESTADO) {
+    document.body.classList.add("emprestado");
+    if (!eu.palco) { mostrarVencido(); return; }
+    $("#boas-titulo").textContent = `🎤 ${eu.palco.nome}`;
+    $("#boas-validade").textContent = `Palco emprestado · vale até ${dataLonga(eu.palco.exp)}`;
+    $("#boas-validade").classList.remove("escondido");
+    $("#cfg-emprestado").classList.remove("escondido");
+    $("#cfg-emp-nome").textContent = eu.palco.nome;
+    $("#cfg-emp-validade").textContent = dataLonga(eu.palco.exp);
+  } else {
+    if (!eu.admin) { location.replace("/login?volta=/palco"); return; }
+    if (!eu.youtube) toast("Sem chave do YouTube (YOUTUBE_API_KEY): usando só a busca gratuita.", 6000);
+    desenharEmprestados();
+  }
   await garantirSala();
   desenhar();
   conectar();
@@ -53,7 +73,7 @@ async function iniciar() {
 async function garantirSala(nova = false) {
   const vence = st.exp - Date.now();
   if (!nova && st.sala && vence > 2 * 864e5) return;
-  const d = await api("/api/sala", { corpo: nova || !st.sala ? {} : { sala: st.sala } });
+  const d = await api("/api/sala", { corpo: nova || !st.sala || EMPRESTADO ? {} : { sala: st.sala }, palco: P });
   if (d.sala !== st.sala) { st.fila = []; st.agora = null; st.vistos = []; st.ultimoPedido = null; }
   Object.assign(st, { sala: d.sala, convite: d.convite, exp: d.exp });
   guardar();
@@ -133,7 +153,7 @@ function publicarEstado(ja = false) {
       total: st.fila.length, recusados: st.recusados };
     // o ntfy aceita até 4 KB, e a assinatura e as aspas escapadas ocupam uma parte
     while (JSON.stringify(est).length > 3000 && est.fila.length) est.fila.pop();
-    try { await publicar("e", est, { sala: st.sala }); }
+    try { await publicar("e", est, { sala: st.sala, palco: P }); }
     catch (e) { toast("Não deu para avisar os celulares: " + e.message, 4000); pubPendente = true; setTimeout(() => publicarEstado(), 8000); }
   }, ja ? 0 : 700);
 }
@@ -290,7 +310,7 @@ function mudarTom(d) {
 
 // A janela do som entrega a captura dela mesma. Se já estava tocando direto no palco, continua de onde parou.
 window.__palcoCaptura = async (stream, quem) => {
-  if (tomCap?.ativo || ligandoTom) { stream.getTracks().forEach((t) => t.stop()); return; }
+  if (tomCap?.ativo || ligandoTom) return; // já tem (a captura é da janelinha: não para aqui)
   ligandoTom = true;
   try { await ligarCaptura(stream, quem); } finally { ligandoTom = false; }
 };
@@ -302,7 +322,11 @@ async function ligarCaptura(stream, quem) {
   catch (e) { stream.getTracks().forEach((t) => t.stop()); toast(e.message, 6000); $("#ligar-erro").textContent = e.message; return; }
   aplicarTom();
   desenharTom();
-  if (!ligado) { passo(3); return; }
+  if (!ligado) {
+    if (!$("#passo2").classList.contains("escondido")) { ligarPalco(); toast("✓ Som ligado! Tudo pronto: é só pôr músicas na fila.", 5000); }
+    else $("#passo1-sub").innerHTML = "✓ O som com mudança de tom <b>já está ligado</b>. Clique em <b>Começar</b> para continuar de onde parou.";
+    return;
+  }
   toast("Mudança de tom ligada");
   if (st.agora) tocarVideo(st.agora.video.id, Math.max(0, Math.floor(tempo) - 1));
 }
@@ -346,7 +370,7 @@ function desenhar() {
     <button class="mini" data-f="descer" title="Descer">▼</button>
     <button class="mini" data-f="remover" title="Tirar da fila">✕</button></li>`).join("");
   // ajustes
-  $("#cfg-validade").textContent = new Date(st.exp).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+  $("#cfg-validade").textContent = dataLonga(st.exp);
   desenharTom();
 }
 
@@ -405,36 +429,83 @@ function cicloQR() {
 
 function ligarPalco() {
   ligado = true;
+  vigiarJanela(false);
+  tomCap?.retomar();
   $("#ligar").classList.add("escondido");
-  document.documentElement.requestFullscreen?.().catch(() => {});
+  document.documentElement.requestFullscreen?.().catch(() => {}); // só funciona se veio de um clique aqui
+  setTimeout(dicaTelaCheia, 600);
   if (!usaJanela()) carregarApiYT();
   if (st.agora) tocarVideo(st.agora.video.id, Math.max(0, (st.agora.pos || 0) - 2)); // voltou no meio de uma música
   else verificarFila();
 }
+// ---------------------------------------------------------------- passo a passo da entrada
 function passo(n) {
-  ["#passo1", "#passo2", "#passo3"].forEach((id, i) => $(id).classList.toggle("escondido", i !== n - 1));
+  $("#passo1").classList.toggle("escondido", n !== 1);
+  $("#passo2").classList.toggle("escondido", n !== 2);
+  $$(".trilha li").forEach((li) => {
+    const k = Number(li.dataset.trilha);
+    li.classList.toggle("feito", k < n);
+    li.classList.toggle("atual", k === n);
+  });
   $("#ligar-erro").textContent = "";
+  vigiarJanela(n === 2);
 }
+function mostrarVencido() {
+  $("#passo1").classList.add("escondido");
+  $("#passo2").classList.add("escondido");
+  $(".trilha").classList.add("escondido");
+  $("#passo-vencido").classList.remove("escondido");
+}
+// enquanto espera o clique na janelinha, diz o que está acontecendo
+let vigia = null;
+function vigiarJanela(ligar) {
+  clearInterval(vigia);
+  if (!ligar) return;
+  const inicio = Date.now();
+  $("#passo2-status").textContent = "Esperando você clicar na janelinha…";
+  vigia = setInterval(() => {
+    if (!janela || janela.closed) $("#passo2-status").textContent = "A janelinha foi fechada. Clique em “🔎 Mostrar a janelinha” para abrir de novo.";
+    else if (Date.now() - inicio > 25000) $("#passo2-status").textContent = "Não achou a janelinha? Clique em “🔎 Mostrar a janelinha”: ela vem para a frente.";
+  }, 1000);
+}
+const ERRO_POPUP = "O Chrome bloqueou a janelinha do som. Clique no ícone de janela bloqueada no fim da barra de endereço, escolha “Sempre permitir” e clique em Começar de novo.";
 $("#btn-ligar").addEventListener("click", ligarPalco);
 $("#btn-sem-tom").addEventListener("click", ligarPalco);
-$("#btn-comecar").addEventListener("click", ligarPalco);
 $("#btn-tom").addEventListener("click", () => {
+  if (tomCap?.ativo) { ligarPalco(); return; } // o som já voltou sozinho (palco recarregado)
+  if (!temSuporte()) { ligarPalco(); return; }
   janela = abrirJanela();
-  if (!janela) { $("#ligar-erro").textContent = "O Chrome bloqueou a janelinha do som: permita pop-ups deste site (ícone na barra de endereço) e tente de novo."; return; }
+  if (!janela) { $("#ligar-erro").textContent = ERRO_POPUP; return; }
   passo(2);
 });
 $("#btn-escolher").addEventListener("click", () => {
   if (!janela || janela.closed) janela = abrirJanela();
-  if (!janela) { passo(1); $("#ligar-erro").textContent = "O Chrome bloqueou a janelinha do som: permita pop-ups deste site e tente de novo."; return; }
+  if (!janela) { passo(1); $("#ligar-erro").textContent = ERRO_POPUP; return; }
   janela.focus();
 });
+// tela cheia: o navegador só deixa depois de um clique nesta tela
+function dicaTelaCheia() { $("#espera-tela-cheia").classList.toggle("escondido", !ligado || Boolean(document.fullscreenElement)); }
+document.addEventListener("fullscreenchange", dicaTelaCheia);
+document.addEventListener("click", (ev) => {
+  tomCap?.retomar();
+  if (!ligado || document.fullscreenElement || ev.target.closest("button, a, input, label, .lateral, .barra, .chamada")) return;
+  document.documentElement.requestFullscreen().catch(() => {});
+});
+if (matchMedia("(pointer: coarse)").matches && innerWidth < 900) {
+  $("#aviso-navegador").innerHTML = "📱 Este link é para o <b>computador ligado na TV</b>. No celular, leia o QR code que aparece na TV.";
+  $("#aviso-navegador").classList.remove("escondido");
+} else if (!temSuporte()) {
+  $("#aviso-navegador").innerHTML = "Este navegador (Firefox, Safari…) não compartilha o som da aba, então <b>não muda o tom</b>. Dá para começar assim mesmo, no tom original, ou abrir este link no <b>Chrome</b> ou no <b>Edge</b> do computador.";
+  $("#aviso-navegador").classList.remove("escondido");
+}
+passo(1);
 $("#cfg-tom").addEventListener("click", () => {
   if (!janela || janela.closed) janela = abrirJanela();
   if (!janela) { toast("O Chrome bloqueou a janelinha: permita pop-ups deste site.", 6000); return; }
   janela.focus();
   toast("Na janelinha do som, clique em “🎚 Ligar o som do palco” e depois em Compartilhar.", 7000);
 });
-if (!temSuporte()) { $("#btn-tom").classList.add("escondido"); $("#btn-ligar").classList.add("btn-primario"); }
+if (!temSuporte()) { $("#btn-ligar").classList.add("escondido"); $("#passo1-sub").classList.add("escondido"); }
 $("#ch-comecar").addEventListener("click", () => chamando && comecar(chamando));
 $("#ch-pular").addEventListener("click", pular);
 $("#b-play").addEventListener("click", playPause);
@@ -465,6 +536,49 @@ $("#cfg-nova").addEventListener("click", async () => {
   try { await garantirSala(true); cancelarChamada(); terminar(); conectar(); $("#qr-canto").innerHTML = ""; desenhar(); publicarEstado(true); toast("Sala nova criada"); }
   catch (e) { toast(e.message); }
 });
+// ---------------------------------------------------------------- palco para outra pessoa (só admin)
+let empDias = 1;
+const linkDoPalco = (token) => `${location.origin}/palco#p=${token}`;
+const emprestados = () => lerJSON("emprestados", []).filter((x) => x.exp > Date.now());
+function mostrarLinkCriado(p) {
+  const link = linkDoPalco(p.token);
+  $("#emp-link").value = link;
+  $("#emp-whats").href = "https://wa.me/?text=" + encodeURIComponent(`🎤 Seu palco do nerdookê "${p.nome}" está pronto! Vale até ${dataLonga(p.exp)}.\n\n`
+    + `Abra este link no Chrome do computador ligado na TV e siga os passos da tela:\n${link}`);
+  $("#emp-res").classList.remove("escondido");
+}
+function desenharEmprestados() {
+  $("#emp-lista").innerHTML = emprestados().map((x, i) => `<li data-e="${i}"><div class="info"><b>${esc(x.nome)}</b>
+    <small>até ${esc(dataLonga(x.exp))}</small></div><button class="mini" title="Ver o link">🔗</button></li>`).join("")
+    || `<li class="apagado">Nenhum ainda.</li>`;
+}
+$("#emp-dias").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-dias]");
+  if (!b) return;
+  empDias = Number(b.dataset.dias);
+  $$("#emp-dias [data-dias]").forEach((x) => x.classList.toggle("btn-primario", x === b));
+});
+$("#emp-criar").addEventListener("click", async () => {
+  const nome = $("#emp-nome").value.trim();
+  if (!nome) { $("#emp-nome").focus(); toast("Dê um nome ao palco (ex.: Aniversário da Ana)"); return; }
+  $("#emp-criar").disabled = true;
+  try {
+    const p = await api("/api/palco", { corpo: { nome, dias: empDias } });
+    gravarJSON("emprestados", [{ nome: p.nome, exp: p.exp, token: p.token }, ...emprestados()].slice(0, 20));
+    mostrarLinkCriado(p);
+    desenharEmprestados();
+    $("#emp-nome").value = "";
+  } catch (e) { toast(e.message, 5000); }
+  finally { $("#emp-criar").disabled = false; }
+});
+$("#emp-copiar").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText($("#emp-link").value); toast("Link do palco copiado"); } catch { $("#emp-link").select(); }
+});
+$("#emp-lista").addEventListener("click", (ev) => {
+  const li = ev.target.closest("[data-e]");
+  if (li) mostrarLinkCriado(emprestados()[Number(li.dataset.e)]);
+});
+
 $("#cfg-sair").addEventListener("click", async () => {
   await api("/api/sair", { corpo: {} }).catch(() => {});
   location.replace("/login?volta=/palco");
@@ -493,7 +607,7 @@ $("#tv-busca").addEventListener("submit", async (ev) => {
   if (q.length < 2) return;
   $("#tv-res").innerHTML = `<li class="apagado">Procurando…</li>`;
   try {
-    tvRes = (await api(`/api/busca?q=${encodeURIComponent(q)}&k=${$("#tv-karaoke").checked ? 1 : 0}`)).itens;
+    tvRes = (await api(`/api/busca?q=${encodeURIComponent(q)}&k=${$("#tv-karaoke").checked ? 1 : 0}`, { palco: P })).itens;
     $("#tv-res").innerHTML = tvRes.map((v, i) => `<li data-i="${i}"><div class="info"><b>${esc(v.titulo)}</b><small>${esc(v.canal)} · ${mmss(v.dur)}</small></div>
       <button class="mini" title="Pôr na fila">➕</button></li>`).join("") || `<li class="apagado">Nada encontrado.</li>`;
   } catch (e) { $("#tv-res").innerHTML = `<li class="erro">${esc(e.message)}</li>`; }

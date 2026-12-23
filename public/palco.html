@@ -19,30 +19,55 @@
       <h2>Próximos</h2>
       <ol id="espera-lista" class="espera-proximos"></ol>
     </div>
-    <p id="espera-dica" class="apagado"></p>
+    <p id="espera-dica" class="apagado">📱 Aponte a câmera do celular para o QR code, escolha a música e escreva seu nome. A TV chama cada um na sua vez.</p>
+    <p id="espera-tela-cheia" class="aviso escondido">🖱 Clique em qualquer lugar desta tela para deixá-la em <b>tela cheia</b>.</p>
+    <p id="espera-ajuda" class="apagado"><small>Mexa o mouse para ver os controles (fila, tom, volume). Tecla <kbd>?</kbd> mostra os atalhos.</small></p>
   </div>
 </section>
 
-<section id="ligar" class="chamada">
+<section id="ligar" class="chamada boas-vindas">
   <div class="ligar-caixa">
+    <img class="logo" src="/marca/logo-sem-fundo.svg" alt="nerdookê">
+    <h1 id="boas-titulo">Bem-vindo ao palco</h1>
+    <p id="boas-validade" class="apagado escondido"></p>
+    <ol class="trilha" aria-label="Passos">
+      <li data-trilha="1">Começar</li>
+      <li data-trilha="2">Ligar o som</li>
+      <li data-trilha="3">Pôr músicas na fila</li>
+    </ol>
+
     <div id="passo1">
-      <h1>🎤 nerdookê</h1>
-      <p>Para poder mudar o tom, o palco abre uma <b>janelinha do som</b> que toca o vídeo.</p>
-      <button id="btn-tom" class="btn btn-primario">🎚 Ligar com mudança de tom</button>
-      <button id="btn-ligar" class="btn">▶ Ligar sem mudar o tom</button>
+      <p class="grande">Deixe esta tela na <b>TV</b> (ou no segundo monitor) e clique em <b>Começar</b>.</p>
+      <button id="btn-tom" class="btn btn-primario btn-enorme">▶ Começar</button>
+      <p id="passo1-sub" class="apagado">Vai abrir uma <b>janelinha do som</b>: é ela que deixa mudar o tom das músicas.</p>
+      <p id="aviso-navegador" class="aviso escondido"></p>
+      <button id="btn-ligar" class="btn btn-pequeno">Começar sem mudar o tom</button>
     </div>
+
     <div id="passo2" class="escondido">
-      <h1>Agora na janelinha do som</h1>
-      <p>Na janelinha <b>“nerdookê · som do palco”</b> que abriu, clique em <b>🎚 Ligar o som do palco</b>
-        e depois em <b>Compartilhar</b>. Esta tela avança sozinha.</p>
-      <button id="btn-escolher" class="btn btn-primario">🔎 Mostrar a janelinha do som</button>
-      <button id="btn-sem-tom" class="btn">Continuar sem mudar o tom</button>
+      <p class="grande">Falta só <b>ligar o som</b>. Uma janelinha abriu (se não aparecer, ela está atrás desta tela).</p>
+      <div class="como">
+        <div class="como-passo"><span class="num">1</span>
+          <div>Na janelinha, clique no botão amarelo<br><span class="btn btn-primario btn-pequeno falso">🎚 Ligar o som do palco</span></div></div>
+        <div class="como-passo"><span class="num">2</span>
+          <div>O Chrome vai perguntar se pode compartilhar. Clique em <b>Compartilhar</b>:
+            <div class="chrome-falso" aria-hidden="true">
+              <b>Compartilhar esta guia?</b>
+              <span class="apagado">nerdookê · som do palco</span>
+              <label><span class="caixinha">✓</span> Compartilhar também o áudio da guia</label>
+              <div class="chrome-botoes"><span class="falso-btn">Cancelar</span><span class="falso-btn azul">Compartilhar</span><span class="seta">◀ aqui</span></div>
+            </div>
+          </div></div>
+        <div class="como-passo"><span class="num">3</span><div>Pronto! Esta tela continua sozinha. Deixe a janelinha aberta atrás dela (pode cobrir, só não feche).</div></div>
+      </div>
+      <p id="passo2-status" class="apagado" aria-live="polite">Esperando você clicar na janelinha…</p>
+      <button id="btn-escolher" class="btn btn-primario">🔎 Mostrar a janelinha</button>
+      <button id="btn-sem-tom" class="btn">Pular: começar sem mudar o tom</button>
     </div>
-    <div id="passo3" class="escondido">
-      <h1>✓ Tom liberado</h1>
-      <p>Deixe a janelinha do som aberta atrás do palco (pode cobrir, só não minimize nem feche).<br>
-        Se aparecer a faixa “compartilhando esta aba”, clique em <b>Ocultar</b>.</p>
-      <button id="btn-comecar" class="btn btn-primario">⛶ Tela cheia e começar</button>
+
+    <div id="passo-vencido" class="escondido">
+      <p class="grande">⏰ Este palco venceu.</p>
+      <p class="apagado">Peça um link novo a quem criou o palco para você.</p>
     </div>
     <p id="ligar-erro" class="erro"></p>
   </div>
@@ -104,12 +129,16 @@
 
 <aside id="painel-config" class="lateral" aria-label="Sala e ajustes">
   <h3>⚙ Sala e ajustes <button class="btn btn-pequeno" data-fechar>✕</button></h3>
+  <div id="cfg-emprestado" class="cartao escondido">
+    <b>🎤 <span id="cfg-emp-nome"></span></b>
+    <p class="apagado" style="margin:6px 0 0">Este palco foi emprestado para você e vale até <span id="cfg-emp-validade"></span>.</p>
+  </div>
   <div class="cartao">
     <b>Convite da sala</b>
     <p class="apagado" style="margin:6px 0">Quem tiver o QR code (ou o link) pode pôr música na fila até <span id="cfg-validade"></span>.</p>
     <button id="cfg-copiar" class="btn btn-pequeno">📋 Copiar o link</button>
-    <button id="cfg-nova" class="btn btn-pequeno">🔄 Nova sala</button>
-    <p class="apagado" style="margin:6px 0 0"><small>Nova sala: o QR code muda, os links antigos param de funcionar e a fila é zerada.</small></p>
+    <button id="cfg-nova" class="btn btn-pequeno so-admin">🔄 Nova sala</button>
+    <p class="apagado so-admin" style="margin:6px 0 0"><small>Nova sala: o QR code muda, os links antigos param de funcionar e a fila é zerada.</small></p>
   </div>
   <div class="cartao">
     <b>QR code durante a música</b>
@@ -128,7 +157,28 @@
     <p class="apagado" style="margin:6px 0 0"><small>Funciona no Chrome ou Edge do computador. Usa a janelinha
       “nerdookê · som do palco”: deixe-a aberta atrás do palco.</small></p>
   </div>
-  <button id="cfg-sair" class="btn">🚪 Sair (admin)</button>
+  <div id="cfg-emprestar" class="cartao so-admin">
+    <b>🎁 Palco para outra pessoa</b>
+    <p class="apagado" style="margin:6px 0">Crie um link e mande para quem vai fazer a festa. A pessoa abre no computador ligado à TV e o palco
+      já vem pronto, sem login, com o passo a passo na tela. Cada link tem sala própria e <b>vence sozinho</b> (não dá para cancelar antes).</p>
+    <input id="emp-nome" type="text" maxlength="60" placeholder="Nome do palco (ex.: Aniversário da Ana)">
+    <p id="emp-dias" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0">Vale por:
+      <button class="btn btn-pequeno btn-primario" data-dias="1">1 dia</button>
+      <button class="btn btn-pequeno" data-dias="3">3 dias</button>
+      <button class="btn btn-pequeno" data-dias="7">7 dias</button>
+    </p>
+    <button id="emp-criar" class="btn btn-primario btn-pequeno">✨ Criar link</button>
+    <div id="emp-res" class="escondido" style="margin-top:10px;display:grid;gap:8px">
+      <input id="emp-link" type="text" readonly aria-label="Link do palco">
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button id="emp-copiar" class="btn btn-pequeno">📋 Copiar</button>
+        <a id="emp-whats" class="btn btn-pequeno" target="_blank" rel="noopener">💬 Mandar pelo WhatsApp</a>
+      </div>
+    </div>
+    <p class="apagado" style="margin:10px 0 4px"><small>Links criados neste navegador:</small></p>
+    <ul id="emp-lista" class="lista"></ul>
+  </div>
+  <button id="cfg-sair" class="btn so-admin">🚪 Sair (admin)</button>
 </aside>
 
 <section id="ajuda" class="ajuda escondido" role="dialog" aria-label="Atalhos">

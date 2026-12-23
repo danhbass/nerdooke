@@ -135,3 +135,33 @@ dialog.previa { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100d
 .previa-video { aspect-ratio: 16/9; width: 100%; background: #000; border-radius: 12px; overflow: hidden; }
 .previa-video iframe { width: 100%; height: 100%; border: 0; }
 .aviso { padding: 10px 12px; border-radius: 10px; background: #2a2033; border: 1px solid #4a2f50; }
+
+/* ---------------- boas-vindas e passo a passo do palco ---------------- */
+.boas-vindas { background: radial-gradient(circle at 30% 20%, #2a1f4a, transparent 60%), radial-gradient(circle at 80% 80%, #3b1730, transparent 55%), var(--fundo);
+  overflow: auto; padding: 3vh 0; }
+.boas-vindas .logo { height: 8vh; margin: 0 auto 1vh; }
+.boas-vindas h1 { font-size: 5vh; }
+.boas-vindas .grande { font-size: 2.8vh; margin: 2vh 0; }
+.btn-enorme { font-size: 3.4vh !important; padding: 1.6vh 5vh; }
+.trilha { list-style: none; display: flex; gap: 8px; justify-content: center; padding: 0; margin: 2vh 0; counter-reset: passo; flex-wrap: wrap; }
+.trilha li { counter-increment: passo; padding: 6px 14px; border-radius: 99px; border: 1px solid var(--borda); color: var(--apagado); font-size: 2vh; }
+.trilha li::before { content: counter(passo) ". "; font-weight: 700; }
+.trilha li.atual { border-color: var(--destaque); color: var(--destaque); background: #ffcf3f14; }
+.trilha li.feito { color: var(--ok); border-color: var(--ok); }
+.trilha li.feito::before { content: "✓ "; }
+.como { display: grid; gap: 12px; text-align: left; margin: 2vh auto; max-width: 620px; }
+.como-passo { display: flex; gap: 12px; align-items: flex-start; background: var(--painel); border: 1px solid var(--borda); border-radius: 14px; padding: 12px 14px; font-size: 2.1vh; }
+.como-passo .num { flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--destaque); color: #1b1500; font-weight: 800; display: grid; place-items: center; }
+.btn.falso { pointer-events: none; display: inline-block; margin: 6px 0 0 !important; }
+.chrome-falso { margin-top: 8px; background: #fff; color: #202124; border-radius: 10px; padding: 12px 14px; display: grid; gap: 6px; font-size: 14px; max-width: 360px; }
+.chrome-falso .apagado { color: #5f6368; }
+.chrome-falso label { display: flex; gap: 8px; align-items: center; }
+.caixinha { width: 16px; height: 16px; border-radius: 3px; background: #1a73e8; color: #fff; font-size: 12px; display: grid; place-items: center; }
+.chrome-botoes { display: flex; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 4px; }
+.falso-btn { border: 1px solid #dadce0; border-radius: 99px; padding: 5px 14px; color: #1a73e8; }
+.falso-btn.azul { background: #1a73e8; color: #fff; border-color: #1a73e8; box-shadow: 0 0 0 3px #ffcf3f; }
+.seta { color: #d93025; font-weight: 800; animation: pulsa 1s infinite alternate; }
+@keyframes pulsa { from { transform: translateX(0); } to { transform: translateX(-6px); } }
+body.emprestado .so-admin { display: none !important; }
+.num-inline { display: inline-grid; place-items: center; width: 1.5em; height: 1.5em; border-radius: 50%; background: var(--destaque); color: #1b1500; font-weight: 800; margin-right: 6px; }
+.dica-passos { margin: 8px 0 12px; padding-left: 20px; display: grid; gap: 6px; }

@@ -9,13 +9,21 @@
 </head>
 <body class="janela-som">
 <div id="alvo"></div>
-<section id="aviso-som" class="chamada">
+<section id="aviso-som" class="chamada boas-vindas">
   <div class="ligar-caixa">
-    <h1>🎚 Som do palco</h1>
-    <p>Clique no botão e depois em <b>Compartilhar</b> (deixe ligado <b>“Compartilhar áudio da aba”</b>).<br>
-      Depois volte para o palco. Deixe esta janela aberta atrás dele: pode cobrir, só não minimize nem feche.</p>
-    <button id="ligar-som" class="btn btn-primario">🎚 Ligar o som do palco</button>
-    <p id="som-erro" class="erro"></p>
+    <ol class="trilha" aria-label="Passos">
+      <li class="feito">Começar</li>
+      <li class="atual">Ligar o som</li>
+      <li>Pôr músicas na fila</li>
+    </ol>
+    <h1>🎚 Janelinha do som</h1>
+    <div id="som-passos">
+      <p class="grande"><span class="num-inline">1</span> Clique no botão amarelo:</p>
+      <button id="ligar-som" class="btn btn-primario btn-enorme">🎚 Ligar o som do palco</button>
+      <p class="grande"><span class="num-inline">2</span> Na pergunta do Chrome, clique em <b>Compartilhar</b> (deixe marcado “compartilhar o áudio”).</p>
+      <p class="apagado">Depois o palco volta para a frente sozinho. <b>Deixe esta janela aberta</b> atrás dele: pode cobrir, só não feche nem minimize.</p>
+    </div>
+    <p id="som-erro" class="erro" aria-live="polite"></p>
   </div>
 </section>
 <script type="module" src="/js/player.js"></script>

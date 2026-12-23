@@ -86,6 +86,7 @@ function desenhar() {
   $("#aba-escolher").classList.toggle("escondido", !ok || aba !== "escolher");
   $("#aba-fila").classList.toggle("escondido", !ok || aba !== "fila");
   for (const id of ["#vez", "#proximo", "#agora"]) if (!ok) $(id).classList.add("escondido");
+  $("#dica").classList.toggle("escondido", !ok || localStorage.getItem("dicaVista") === "1");
   if (!ok) return;
   $$("#abas [data-aba]").forEach((b) => b.classList.toggle("ativo", b.dataset.aba === aba));
   const e = estado, fila = e?.fila || [];
@@ -236,6 +237,7 @@ $("#fila").addEventListener("click", async (ev) => {
   try { await enviar({ tipo: "remover", u: li.dataset.u, dono }); toast("Pedido enviado"); }
   catch (e) { toast(e.message); }
 });
+$("#dica-ok").addEventListener("click", () => { localStorage.setItem("dicaVista", "1"); desenhar(); });
 $("#abas").addEventListener("click", (ev) => { const b = ev.target.closest("[data-aba]"); if (b) { aba = b.dataset.aba; desenhar(); } });
 
 $("#b-karaoke").classList.toggle("ativo", karaoke);

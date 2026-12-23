@@ -57,17 +57,36 @@ celular / palco ──/api/busca──► API do YouTube (resposta guardada 7 di
 
 ## Ligar o palco com mudança de tom
 
-1. Clique em **🎚 Ligar com mudança de tom**. Abre uma janelinha chamada **"nerdookê · som do palco"**. Se o Chrome bloquear, permita pop-ups do site no ícone da barra de endereço.
-2. Clique em **🎚 Escolher a janela do som**. Na janela do Chrome, escolha a aba **"nerdookê · som do palco"**, deixe ligado **"Compartilhar áudio da aba"** e clique em **Compartilhar**.
-3. Clique em **⛶ Tela cheia e começar**.
+A tela do palco mostra este passo a passo, com os passos numerados no alto:
 
-Deixe a janelinha aberta atrás do palco: ela pode ficar coberta, mas não minimize nem feche. Se aparecer a faixa "compartilhando esta aba", clique em **Ocultar**.
+1. **Começar.** Clique em **▶ Começar**. Abre uma janelinha chamada **"nerdookê · som do palco"**. Se o Chrome bloquear, clique no ícone de janela bloqueada no fim da barra de endereço, escolha "Sempre permitir" e clique em Começar de novo.
+2. **Ligar o som.** Na janelinha, clique no botão amarelo **🎚 Ligar o som do palco** e, na pergunta do Chrome, em **Compartilhar** (deixe marcado "compartilhar o áudio"). O palco volta para a frente e **começa sozinho**.
+3. **Pôr músicas na fila.** Os convidados leem o QR code. Um clique em qualquer lugar do palco deixa a tela cheia.
 
-O som do vídeo passa a sair pelo palco, com o tom do cantor. Se a janelinha for fechada ou o compartilhamento parar, a música continua direto no palco, no tom original. Para religar, use ⚙ → Tom.
+São 3 cliques porque o Chrome, por segurança, exige que a própria pessoa autorize a janelinha e o compartilhamento. Nenhum site consegue pular isso.
 
-Quem não quiser mudar o tom pode clicar em **▶ Ligar sem mudar o tom**. O vídeo toca direto no palco, como antes.
+Deixe a janelinha aberta atrás do palco: ela pode ficar coberta, mas não minimize nem feche. Se o palco for **recarregado**, a janelinha devolve o som sozinha: basta clicar em Começar para continuar a música de onde parou.
 
-Para trocar a senha, gere um hash novo e troque `ADMIN_SENHA_HASH` na Vercel. Se trocar o `SEGREDO`, todo mundo sai, incluindo o admin, e os QR codes antigos param de valer.
+Se a janelinha for fechada ou o compartilhamento parar, a música continua direto no palco, no tom original. Para religar, use ⚙ → Tom. Quem não quiser mudar o tom clica em **Começar sem mudar o tom**.
+
+**Navegadores:** o tom só muda no **Chrome** ou no **Edge** do computador (e em outros baseados no Chromium, como Brave e Opera), porque só eles compartilham o som de uma aba. No Firefox, no Safari e em navegadores de TV ou de celular, a tela avisa e o palco toca no tom original.
+
+## Palco para outra pessoa
+
+Alguém pediu um palco? No seu palco, em ⚙ → **🎁 Palco para outra pessoa**:
+
+1. Dê um nome (ex.: "Aniversário da Ana") e escolha por quanto tempo ele vale: 1, 3 ou 7 dias.
+2. Clique em **✨ Criar link** e mande pelo **💬 WhatsApp** (a mensagem já vai pronta) ou copie o link.
+3. A pessoa abre o link no computador ligado à TV. O palco já vem pronto, **sem login**, com o passo a passo acima e o QR code dos convidados.
+
+O que a pessoa pode fazer: tocar, mexer na fila, pedir pela TV, mudar o tom e o volume, posicionar o QR. Ela **não** pode criar outros palcos nem entrar como admin. Cada palco tem sala própria, então duas festas no mesmo dia não se misturam. A fila fica no navegador dela.
+
+- **O link vence sozinho** e não dá para cancelar antes (não há banco de dados onde marcar o cancelamento). Por isso o padrão é 1 dia. Em último caso, trocar o `SEGREDO` na Vercel derruba todos os palcos de uma vez, inclusive a sua sessão.
+- Quem tiver o link controla aquele palco: mande só para quem vai fazer a festa.
+- A cota grátis de buscas do YouTube é dividida entre todos os palcos (quando acaba, entra a busca gratuita).
+- A lista "Links criados neste navegador" fica só no seu navegador, para você consultar e mandar de novo.
+
+Para trocar a senha, gere um hash novo e troque `ADMIN_SENHA_HASH` na Vercel. Se trocar o `SEGREDO`, todo mundo sai, incluindo o admin, e os QR codes e os palcos emprestados param de valer.
 
 ## Testar no próprio computador
 

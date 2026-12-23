@@ -1,8 +1,8 @@
 // POST /api/publicar  {canal: "p" | "e", sala?, msg}
 // O ntfy.sh recusa mensagens enviadas direto do navegador; então elas passam por aqui, e saem assinadas.
 //  - canal "p" (pedidos para a TV): precisa do convite da sala (cabeçalho X-Convite) ou da sessão do admin.
-//  - canal "e" (estado da sala, que os celulares leem): só o admin (a TV).
-import { Erro, conviteValido, corpo, ehAdmin, envelope, idDono, json, postSeguro, rota } from "./_comum.js";
+//  - canal "e" (estado da sala, que os celulares leem): só a TV (admin, ou o palco emprestado daquela sala).
+import { Erro, conviteValido, corpo, ehAdmin, envelope, idDono, json, palcoValido, postSeguro, rota } from "./_comum.js";
 
 const NTFY = (process.env.NTFY_URL || "https://ntfy.sh").replace(/\/$/, "");
 
@@ -10,11 +10,12 @@ export default rota(async (req, res) => {
   postSeguro(req);
   const d = await corpo(req);
   const admin = ehAdmin(req);
-  let sala = conviteValido(req.headers["x-convite"]);
+  const palco = palcoValido(req.headers["x-palco"]);
+  let sala = conviteValido(req.headers["x-convite"]) || palco?.sala || null;
   if (admin && !sala && /^[A-Za-z0-9_-]{20}$/.test(d.sala || "")) sala = d.sala;
   if (!sala) throw new Erro(401, "Convite da sala inválido ou vencido. Leia o QR code da TV de novo.");
   if (d.canal !== "p" && d.canal !== "e") throw new Erro(400, "canal inválido");
-  if (d.canal === "e" && !admin) throw new Erro(403, "só a TV publica o estado da sala");
+  if (d.canal === "e" && !admin && palco?.sala !== sala) throw new Erro(403, "só a TV publica o estado da sala");
   if (!d.msg || typeof d.msg !== "object" || Array.isArray(d.msg)) throw new Erro(400, "mensagem inválida");
   let msg = d.msg;
   if (d.canal === "p" && msg.dono !== undefined) { // o dono secreto do celular não vai para o ntfy

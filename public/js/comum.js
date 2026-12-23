@@ -22,10 +22,11 @@ export function toast(msg, ms = 3500) {
   toastTimer = setTimeout(() => t.classList.remove("visivel"), ms);
 }
 
-export async function api(url, { corpo, convite, ms = 15000 } = {}) {
+export async function api(url, { corpo, convite, palco, ms = 15000 } = {}) {
   const op = { headers: {}, signal: AbortSignal.timeout(ms) };
   if (corpo !== undefined) { op.method = "POST"; op.headers["Content-Type"] = "application/json"; op.body = JSON.stringify(corpo); }
   if (convite) op.headers["X-Convite"] = convite;
+  if (palco) op.headers["X-Palco"] = palco; // palco emprestado: o link que o admin criou
   const r = await fetch(url, op);
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(d.erro || `erro ${r.status}`), { status: r.status });
@@ -49,11 +50,11 @@ export const topicoEstado = (sala) => `nerdooke_${sala}_e`;
 
 // O ntfy.sh não aceita envios direto do navegador: eles passam pela função /api/publicar, que assina cada um.
 // canal "p" = pedidos para a TV (convite da sala); canal "e" = estado da sala (só a TV, com a sessão do admin).
-export async function publicar(canal, msg, { sala, convite } = {}) {
+export async function publicar(canal, msg, { sala, convite, palco } = {}) {
   if (JSON.stringify(msg).length > 3500) throw new Error("mensagem grande demais");
   for (let tentativa = 0; ; tentativa++) {
     try {
-      return (await api("/api/publicar", { corpo: { canal, sala, msg }, convite })).id;
+      return (await api("/api/publicar", { corpo: { canal, sala, msg }, convite, palco })).id;
     } catch (e) {
       if (e.status !== 429 || tentativa >= 3) throw e;
       await new Promise((ok) => setTimeout(ok, 4000 * (tentativa + 1)));

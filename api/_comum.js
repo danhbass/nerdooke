@@ -73,8 +73,8 @@ export function novaSala() {
   return b64(crypto.randomBytes(15)); // 20 caracteres
 }
 
-export function convite(sala) {
-  const exp = Date.now() + DIAS_SALA * 864e5;
+export function convite(sala, ate = Infinity) {
+  const exp = Math.min(Date.now() + DIAS_SALA * 864e5, ate); // o convite de um palco emprestado vence junto com ele
   return { sala, exp, convite: `${sala}.${exp}.${assinar(`sala|${sala}|${exp}`)}` };
 }
 
@@ -84,6 +84,23 @@ export function conviteValido(texto) {
     if (!/^[A-Za-z0-9_-]{20}$/.test(sala) || !/^\d+$/.test(exp) || !sig) return null;
     if (!iguais(sig, assinar(`sala|${sala}|${exp}`)) || Number(exp) < Date.now()) return null;
     return sala;
+  } catch { return null; }
+}
+
+// ---------------------------------------------------------------- palco para outra pessoa (link assinado)
+// O admin cria; quem recebe abre o palco sem login. O link só vale para aquela sala e vence sozinho
+// (sem banco de dados não dá para cancelar antes: por isso a validade é curta).
+export const DIAS_PALCO = [1, 3, 7];
+export function linkPalco(nome, dias) {
+  const sala = novaSala(), exp = Date.now() + dias * 864e5, n = b64(nome);
+  return { sala, exp, nome, token: `${sala}.${exp}.${n}.${assinar(`palco|${sala}|${exp}|${n}`)}` };
+}
+export function palcoValido(texto) {
+  try {
+    const [sala, exp, n, sig] = String(texto || "").split(".");
+    if (!/^[A-Za-z0-9_-]{20}$/.test(sala) || !/^\d+$/.test(exp) || !/^[A-Za-z0-9_-]{0,400}$/.test(n) || !sig) return null;
+    if (!iguais(sig, assinar(`palco|${sala}|${exp}|${n}`)) || Number(exp) < Date.now()) return null;
+    return { sala, exp: Number(exp), nome: Buffer.from(n, "base64url").toString() };
   } catch { return null; }
 }
 

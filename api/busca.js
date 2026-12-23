@@ -2,7 +2,7 @@
 // Procura vídeos no YouTube pela API oficial (chave em YOUTUBE_API_KEY). Só vídeos que podem tocar fora do YouTube.
 // A resposta fica guardada no cache da Vercel por 7 dias: a mesma busca não gasta a cota de novo.
 // Se a cota acabar (ou a chave faltar), usa a busca gratuita do próprio site do YouTube.
-import { Erro, conviteValido, ehAdmin, json, rota } from "./_comum.js";
+import { Erro, conviteValido, ehAdmin, json, palcoValido, rota } from "./_comum.js";
 
 const API = "https://www.googleapis.com/youtube/v3";
 
@@ -75,7 +75,7 @@ let semCotaAte = 0;
 
 export default rota(async (req, res) => {
   if (req.method !== "GET") throw new Erro(405, "use GET");
-  if (!ehAdmin(req) && !conviteValido(req.headers["x-convite"])) throw new Erro(401, "Convite da sala inválido ou vencido. Leia o QR code da TV de novo.");
+  if (!ehAdmin(req) && !conviteValido(req.headers["x-convite"]) && !palcoValido(req.headers["x-palco"])) throw new Erro(401, "Convite da sala inválido ou vencido. Leia o QR code da TV de novo.");
   const u = new URL(req.url, "http://x");
   let q = (u.searchParams.get("q") || "").trim().replace(/\s+/g, " ").slice(0, 100);
   if (q.length < 2) throw new Erro(400, "digite o que procurar");

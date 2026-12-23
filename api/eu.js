@@ -1,6 +1,7 @@
-// GET /api/eu → {admin: true|false} (a tela do palco usa para mandar para o login)
-import { ehAdmin, json, rota } from "./_comum.js";
+// GET /api/eu → {admin, youtube, palco} (o palco usa para saber se é o admin ou um palco emprestado válido)
+import { ehAdmin, json, palcoValido, rota } from "./_comum.js";
 
 export default rota(async (req, res) => {
-  json(res, 200, { admin: ehAdmin(req), youtube: Boolean(process.env.YOUTUBE_API_KEY) });
+  const p = palcoValido(req.headers["x-palco"]);
+  json(res, 200, { admin: ehAdmin(req), youtube: Boolean(process.env.YOUTUBE_API_KEY), palco: p && { exp: p.exp, nome: p.nome } });
 });

@@ -3,8 +3,11 @@
 // captura, mostra a imagem, passa o som pelo SoundTouch (muda o tom sem mudar a velocidade, em tom-worklet.js)
 // e toca o resultado.
 
-export const temSuporte = () => Boolean(navigator.mediaDevices?.getDisplayMedia) && typeof window.open === "function"
-  && typeof AudioWorkletNode === "function";
+// Só os navegadores Chromium (Chrome, Edge, Brave, Opera) compartilham o SOM de uma aba. O Firefox e o Safari
+// compartilham só a imagem: lá o palco toca no tom original.
+const ehChromium = () => Boolean(navigator.userAgentData?.brands?.some((b) => /Chromium/i.test(b.brand)));
+export const temSuporte = () => ehChromium() && Boolean(navigator.mediaDevices?.getDisplayMedia)
+  && typeof AudioWorkletNode === "function" && !/Android|Mobile/i.test(navigator.userAgent);
 
 // Abre (ou reaproveita) a janela do som. Chame dentro de um clique.
 export function abrirJanela() {
@@ -13,6 +16,7 @@ export function abrirJanela() {
   let caminho = "";
   try { caminho = w.location.pathname; } catch { /* ainda carregando */ }
   if (caminho !== "/player") w.location.href = "/player";
+  else try { w.__palcoRef = window; } catch { /* outra origem */ } // a janelinha já aberta passa a falar com este palco
   return w;
 }
 
@@ -55,6 +59,7 @@ export async function usarCaptura({ stream, video, volume = 100, aoCair }) {
     get ativo() { return ativo; },
     setTom: (n) => no.port.postMessage({ tom: n }),
     setVolume: (v) => { ganho.gain.value = v / 100; },
+    retomar: () => { if (ctx.state === "suspended") ctx.resume().catch(() => {}); }, // depois de um clique no palco
     desligar: cair,
   };
 }
