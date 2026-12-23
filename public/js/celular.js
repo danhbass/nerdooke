@@ -38,16 +38,31 @@ function receberEstado(e) {
   desenhar();
 }
 
-async function conectar() {
+async function atualizar(pedirSeVazio = false) { // busca o último estado publicado pela TV
   try {
     const u = await ultima(topicoEstado(sala));
     if (u) receberEstado(u.dados);
-    else enviar({ tipo: "oi" }).catch(() => {});
-  } catch { /* tenta pelo ouvinte */ }
-  ouvir(topicoEstado(sala), receberEstado, {
+    else if (pedirSeVazio) enviar({ tipo: "oi" }).catch(() => {});
+  } catch { /* o ouvinte tenta de novo */ }
+}
+
+let pararDeOuvir = null;
+function escutar() {
+  pararDeOuvir?.();
+  pararDeOuvir = ouvir(topicoEstado(sala), receberEstado, {
     desde: "1m",
     aoMudarConexao: (ok) => { $("#conexao").textContent = ok ? "● conectado" : "○ reconectando…"; },
   });
+}
+
+async function conectar() {
+  await atualizar(true);
+  escutar();
+  // Com a tela apagada, o celular corta a conexão sem avisar: ao voltar, pega o estado de novo e reabre a escuta.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") { atualizar(); escutar(); }
+  });
+  setInterval(() => { if (document.visibilityState === "visible") atualizar(); }, 20000); // rede de segurança
 }
 
 // ---------------------------------------------------------------- desenho
