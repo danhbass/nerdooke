@@ -4,7 +4,7 @@ Versão do nerdookê para a internet, **sem banco de dados e sem custo**:
 
 - **Palco (TV):** toca os vídeos do YouTube no player oficial e guarda a fila no próprio navegador.
 - **Celular:** cada um lê o QR code, procura no YouTube, vê a prévia, escolhe o tom e entra na fila. Na sua vez, o celular vira controle (tom e "terminar minha vez").
-- **Tom:** muda pela extensão do nerdookê, instalada no Chrome do computador da TV.
+- **Tom:** muda sem instalar nada. O palco abre uma "janelinha do som" que toca o vídeo, captura essa janela (imagem e som), muda o tom e toca o resultado. O Chrome pede uma vez por sessão para "compartilhar" a janelinha.
 - **Admin:** só o email `danielrenato@outlook.com` entra. A senha fica só como hash, numa variável da Vercel.
 
 | Página | Quem usa |
@@ -52,8 +52,20 @@ celular / palco ──/api/busca──► API do YouTube (resposta guardada 7 di
    | `ADMIN_EMAIL` | *(opcional)* outro email de admin; o padrão é danielrenato@outlook.com |
 
    Depois de salvar as variáveis, faça um novo deploy ("Redeploy").
-5. **Instale a extensão de tom** no Chrome do computador da TV. O passo a passo está em [extensao/LEIA-ME.txt](extensao/LEIA-ME.txt).
-6. Abra `https://<seu-projeto>.vercel.app/palco`, entre e clique em **▶ Ligar o palco**. Arraste a janela para a TV.
+5. Abra `https://<seu-projeto>.vercel.app/palco` no **Chrome ou Edge** do computador ligado na TV e entre. Arraste a janela para a TV.
+6. Ligue o palco com mudança de tom (veja abaixo).
+
+## Ligar o palco com mudança de tom
+
+1. Clique em **🎚 Ligar com mudança de tom**. Abre uma janelinha chamada **"nerdookê · som do palco"**. Se o Chrome bloquear, permita pop-ups do site no ícone da barra de endereço.
+2. Clique em **🎚 Escolher a janela do som**. Na janela do Chrome, escolha a aba **"nerdookê · som do palco"**, deixe ligado **"Compartilhar áudio da aba"** e clique em **Compartilhar**.
+3. Clique em **⛶ Tela cheia e começar**.
+
+Deixe a janelinha aberta atrás do palco: ela pode ficar coberta, mas não minimize nem feche. Se aparecer a faixa "compartilhando esta aba", clique em **Ocultar**.
+
+O som do vídeo passa a sair pelo palco, com o tom do cantor. Se a janelinha for fechada ou o compartilhamento parar, a música continua direto no palco, no tom original. Para religar, use ⚙ → Tom.
+
+Quem não quiser mudar o tom pode clicar em **▶ Ligar sem mudar o tom**. O vídeo toca direto no palco, como antes.
 
 Para trocar a senha, gere um hash novo e troque `ADMIN_SENHA_HASH` na Vercel. Se trocar o `SEGREDO`, todo mundo sai, incluindo o admin, e os QR codes antigos param de valer.
 
@@ -71,7 +83,7 @@ Antes, crie um arquivo `.env` nesta pasta com as mesmas variáveis do passo 4 (a
 |---|---|
 | Espaço | tocar / pausar |
 | N | próximo cantor |
-| − e + | baixar / subir o tom (precisa da extensão) |
+| − e + | baixar / subir o tom (com o palco ligado com mudança de tom) |
 | ↓ e ↑ | volume |
 | C | fila: começar, subir, descer, tirar, e pedir pela TV |
 | Q | QR code num canto durante a música (ou escondido) |
@@ -86,7 +98,8 @@ Quando chega a vez de alguém, a TV mostra **"Próximo cantor"** com contagem de
 - **Quando a cota acaba** (ou se a chave não foi configurada), a busca passa sozinha para a **busca gratuita**: a mesma que o site do YouTube faz, sem chave e sem limite fixo. Depois de esgotar a cota, a API só é tentada de novo uma hora depois. A cota zera à meia-noite do Pacífico (5h em Brasília). Essa busca gratuita não é um serviço oficial: o YouTube pode mudá-la ou limitar os servidores da Vercel sem aviso. Ela também não informa se o vídeo pode tocar fora do YouTube (o palco pula os que não podem).
 - **ntfy.sh:** mensagens de até 4 KB, guardadas por 12 horas, com limite de envios por endereço de internet. Todos os envios saem dos servidores da Vercel. Se o ntfy.sh limitar ou bloquear esses endereços, a fila para de sincronizar. Isso **não pôde ser testado antes do deploy**. Se acontecer, dá para apontar para outro servidor ntfy: `NTFY_URL` na Vercel e `NTFY` em `public/js/comum.js`, mais o `connect-src` em `vercel.json`.
 - **Vídeos:** tocam com os anúncios do YouTube. Alguns canais não deixam o vídeo tocar fora do YouTube; o palco pula esses.
-- **Tom:** só no Chrome (ou Edge/Brave) com a extensão. Sem ela, o vídeo toca no tom original. As regras do YouTube para desenvolvedores não permitem que o site altere o som, por isso a mudança fica numa extensão que roda só no seu navegador.
+- **Tom:** só no Chrome ou Edge do computador; em outros navegadores, o vídeo toca no tom original. O som sai uma fração de segundo depois da imagem por causa do processamento. A pergunta de compartilhar volta toda vez que o palco é recarregado. A imagem passa pela captura, então pode ficar um pouco menos nítida que o vídeo direto.
+- **Regras do YouTube:** os termos para desenvolvedores não permitem que um site modifique o som dos vídeos. Mudar o tom é para uso em casa e por sua conta; para uso público ou comercial, não use.
 - **Fila:** até 100 músicas, e até 3 esperando por celular. A fila fica no navegador do palco: se ele for limpo ou trocado, a fila recomeça.
 
 ## Segurança e privacidade
@@ -96,4 +109,4 @@ Quando chega a vez de alguém, a TV mostra **"Próximo cantor"** com contagem de
 - O site não pode ser embutido em outros sites e tem uma política de conteúdo restrita (sem scripts de fora, só os do YouTube).
 - **O que passa pelo ntfy.sh:** os nomes que as pessoas digitam e os títulos das músicas da sala, guardados lá por até 12 horas. Quem tem o QR code consegue ler a fila. Para uma festa entre amigos isso é aceitável, mas não use nomes completos ou dados sensíveis.
 - Um convidado com o QR code consegue mexer na fila mandando mensagens direto ao ntfy, fora do site. O palco aceita de cada celular só o que é dele (pedir, tirar o próprio pedido, controlar a própria vez).
-- Nenhuma dependência externa é instalada (sem `node_modules`). As únicas bibliotecas são o gerador de QR code (MIT) e o SoundTouch na extensão (LGPL), ambas copiadas na pasta.
+- Nenhuma dependência externa é instalada (sem `node_modules`). As únicas bibliotecas são o gerador de QR code (MIT) e o SoundTouch (LGPL), que muda o tom, ambas copiadas na pasta.

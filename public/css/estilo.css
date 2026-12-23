@@ -51,6 +51,11 @@ input:focus { border-color: var(--destaque); }
 body.palco { overflow: hidden; height: 100vh; }
 #video { position: fixed; inset: 0; background: #000; }
 #video iframe { width: 100%; height: 100%; border: 0; }
+#video .tela { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.ligar-caixa { max-width: 760px; padding: 0 20px; }
+.ligar-caixa .btn { margin: 6px; }
+body.janela-som { margin: 0; background: #000; overflow: hidden; }
+body.janela-som #alvo, body.janela-som iframe { position: fixed; inset: 0; width: 100vw; height: 100vh; border: 0; }
 .espera { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 4vh 4vw;
   background: radial-gradient(circle at 30% 20%, #2a1f4a, transparent 60%), radial-gradient(circle at 80% 80%, #3b1730, transparent 55%), var(--fundo); }
 .espera .logo { height: 12vh; margin: 0 auto 2vh; }

@@ -1,8 +1,10 @@
 // Palco (TV). Guarda a fila no próprio navegador, recebe os pedidos dos celulares pelo ntfy e publica o estado.
-// O vídeo toca no player oficial do YouTube. O tom muda pela extensão do nerdookê (quando instalada).
+// O vídeo toca no player oficial do YouTube: direto no palco (tom original) ou na "janela do som", que o palco
+// captura para mudar o tom sem instalar nada (veja tom.js).
 import { $, $$, api, aleatorio, desenharQR, esc, gravarJSON, lerJSON, mmss, ouvir, publicar, toast, topicoPedidos } from "/js/comum.js";
+import { abrirJanela, temSuporte, usarCaptura } from "/js/tom.js";
 
-const MAX_FILA = 100, MAX_POR_PESSOA = 3, SEGUNDOS_CHAMADA = 8, ORIGEM_YT = "https://www.youtube.com";
+const MAX_FILA = 100, MAX_POR_PESSOA = 3, SEGUNDOS_CHAMADA = 8;
 
 // ---------------------------------------------------------------- estado guardado no navegador da TV
 const salvo = lerJSON("palco", {});
@@ -25,7 +27,7 @@ function guardar() {
 }
 
 let ligado = false, player = null, playerPronto = null, chamando = null, contagemTimer = null;
-let extensao = { ok: false, versao: "", erro: "" };
+let tomCap = null, janela = null; // captura da janela do som (quando a mudança de tom está ligada)
 let pararDeOuvir = null;
 
 // ---------------------------------------------------------------- admin e sala
@@ -155,6 +157,7 @@ function comecar(item) {
   if (item.tom === null || item.tom === undefined) st.agora.tom = st.tons[item.video.id] ?? 0;
   guardar();
   tocarVideo(item.video.id);
+  aplicarTom();
   desenhar();
   publicarEstado();
   mostrarFaixa(`🎤 ${item.nome} — ${item.video.titulo}`);
@@ -167,7 +170,8 @@ function terminar() {
     st.historico[st.agora.video.id] = h;
   }
   st.agora = null;
-  try { player?.stopVideo(); } catch {}
+  yt.parar();
+  aplicarTom();
   guardar();
   desenhar();
   publicarEstado();
@@ -185,7 +189,28 @@ function pular() { // chamada: este vai para o fim da fila
   if (st.fila.length > 1) setTimeout(verificarFila, 600);
 }
 
-// ---------------------------------------------------------------- player do YouTube
+// ---------------------------------------------------------------- player: direto no palco, ou na janela do som
+const usaJanela = () => Boolean(tomCap?.ativo && janela && !janela.closed);
+function nerd() { try { return janela && !janela.closed ? janela.nerd : null; } catch { return null; } }
+async function nerdPronto() {
+  for (let i = 0; i < 60; i++) { const n = nerd(); if (n) return n; await new Promise((r) => setTimeout(r, 250)); }
+  throw new Error("A janela do som não respondeu.");
+}
+
+function aoEstadoYT(s) {
+  if (s === 2) mostrarBarra();
+  if (s === 0) terminar();
+}
+function aoErroYT(code) {
+  toast(code === 101 || code === 150 ? "Este vídeo não pode tocar fora do YouTube. Pulando…" : "O vídeo não abriu. Pulando…", 5000);
+  terminar();
+}
+window.__palcoYT = (tipo, valor) => { // avisos que a janela do som manda
+  if (!usaJanela()) return;
+  if (tipo === "estado") aoEstadoYT(valor);
+  else if (tipo === "erro") aoErroYT(valor);
+};
+
 function carregarApiYT() {
   if (playerPronto) return playerPronto;
   playerPronto = new Promise((ok) => {
@@ -197,63 +222,85 @@ function carregarApiYT() {
   return playerPronto;
 }
 
-async function tocarVideo(id) {
-  await carregarApiYT();
+function trocarTela() {
+  const j = usaJanela();
+  $("#tela").classList.toggle("escondido", !j);
+  player?.getIframe?.()?.classList.toggle("escondido", j);
+}
+
+async function tocarVideo(id, inicio = 0) {
   $("#video").classList.remove("escondido");
-  if (player) { player.loadVideoById(id); return; }
+  trocarTela();
+  if (usaJanela()) {
+    try { player?.stopVideo(); } catch { /* sem player direto */ }
+    try { await (await nerdPronto()).carregar(id, inicio); return; }
+    catch (e) { toast(e.message, 5000); tomCap?.desligar(); return; } // tomCaiu() toca direto no palco
+  }
+  await carregarApiYT();
+  if (player) { player.loadVideoById({ videoId: id, startSeconds: inicio }); return; }
   await new Promise((ok) => {
     player = new YT.Player("video-alvo", {
       videoId: id,
-      playerVars: { autoplay: 1, rel: 0, playsinline: 1, iv_load_policy: 3, enablejsapi: 1, origin: location.origin },
+      playerVars: { autoplay: 1, rel: 0, playsinline: 1, iv_load_policy: 3, enablejsapi: 1, origin: location.origin, start: Math.floor(inicio) },
       events: {
         onReady: () => { player.setVolume(st.volume); ok(); },
-        onStateChange: (e) => {
-          if (e.data === YT.PlayerState.PLAYING) { enviarTom(); pingExtensao(); }
-          if (e.data === YT.PlayerState.PAUSED) mostrarBarra();
-          if (e.data === YT.PlayerState.ENDED) terminar();
-        },
-        onError: (e) => {
-          toast(e.data === 101 || e.data === 150 ? "Este vídeo não pode tocar fora do YouTube. Pulando…" : "O vídeo não abriu. Pulando…", 5000);
-          terminar();
-        },
+        onStateChange: (e) => { if (!usaJanela()) aoEstadoYT(e.data); },
+        onError: (e) => { if (!usaJanela()) aoErroYT(e.data); },
       },
     });
   });
 }
 
-// ---------------------------------------------------------------- tom (extensão do nerdookê)
+const yt = {
+  estado: () => (usaJanela() ? nerd()?.estado?.() ?? -1 : player?.getPlayerState?.() ?? -1),
+  tempo: () => { try { return usaJanela() ? nerd()?.tempo?.() ?? 0 : player?.getCurrentTime?.() ?? 0; } catch { return 0; } },
+  tocar: () => (usaJanela() ? nerd()?.tocar() : player?.playVideo()),
+  pausar: () => (usaJanela() ? nerd()?.pausar() : player?.pauseVideo()),
+  parar() { try { nerd()?.parar(); } catch { /* janela fechada */ } try { player?.stopVideo(); } catch { /* sem player */ } },
+  volume(v) { tomCap?.setVolume(v); player?.setVolume?.(v); },
+};
+
+// ---------------------------------------------------------------- tom (captura da janela do som)
 const tomAtual = () => (st.agora ? st.agora.tom ?? 0 : 0);
-function enviarTom() {
-  const f = player?.getIframe?.();
-  f?.contentWindow?.postMessage({ nerdooke: 1, tipo: "tom", semitons: tomAtual() }, ORIGEM_YT);
-}
-function pingExtensao() {
-  player?.getIframe?.()?.contentWindow?.postMessage({ nerdooke: 1, tipo: "ping" }, ORIGEM_YT);
-}
+const aplicarTom = () => tomCap?.setTom(tomAtual());
+
 function mudarTom(d) {
   if (!st.agora) return toast("O tom muda durante a música.");
   const v = Math.max(-12, Math.min(12, tomAtual() + d));
   st.agora.tom = v;
   st.tons[st.agora.video.id] = v;
   guardar();
-  enviarTom();
+  aplicarTom();
   desenharTom();
   publicarEstado();
-  if (!extensao.ok) toast("A extensão do nerdookê não respondeu: o tom não vai mudar (veja ⚙).", 4500);
+  if (!tomCap?.ativo) toast("O tom só muda com o palco ligado em “Ligar com mudança de tom” (⚙ → Tom).", 5000);
   else toast(`Tom: ${v > 0 ? "+" : ""}${v}`, 1500);
 }
-window.addEventListener("message", (ev) => {
-  if (ev.origin !== ORIGEM_YT || !ev.data || ev.data.nerdooke !== 1) return;
-  if (ev.data.tipo === "extensao") {
-    const novo = !extensao.ok;
-    extensao = { ok: true, versao: ev.data.versao || "", erro: "" };
-    if (novo) enviarTom();
-  } else if (ev.data.tipo === "estado") {
-    extensao.erro = ev.data.erro || "";
-    if (ev.data.erro) toast(ev.data.erro, 5000);
-  }
+
+// A janela do som entrega a captura dela mesma. Se já estava tocando direto no palco, continua de onde parou.
+window.__palcoCaptura = (stream, quem) => {
+  if (tomCap?.ativo) { stream.getTracks().forEach((t) => t.stop()); return; }
+  if (quem) janela = quem; // depois de recarregar o palco, a janelinha que já estava aberta se apresenta
+  const tempo = yt.tempo();
+  try { tomCap = usarCaptura({ stream, video: $("#tela"), volume: st.volume, aoCair: tomCaiu }); }
+  catch (e) { stream.getTracks().forEach((t) => t.stop()); toast(e.message, 6000); $("#ligar-erro").textContent = e.message; return; }
+  aplicarTom();
   desenharTom();
-});
+  if (!ligado) { passo(3); return; }
+  toast("Mudança de tom ligada");
+  if (st.agora) tocarVideo(st.agora.video.id, Math.max(0, Math.floor(tempo) - 1));
+};
+
+function tomCaiu() { // o compartilhamento parou (janela fechada ou "Parar de compartilhar")
+  let tempo = 0;
+  try { tempo = nerd()?.tempo?.() ?? 0; nerd()?.parar(); } catch { /* janela fechada */ }
+  tomCap = null;
+  trocarTela();
+  desenharTom();
+  if (!ligado) return;
+  toast("A mudança de tom desligou. A música segue no palco, no tom original (⚙ → Tom para religar).", 7000);
+  if (st.agora) tocarVideo(st.agora.video.id, Math.max(0, Math.floor(tempo) - 1));
+}
 
 // ---------------------------------------------------------------- desenho
 function desenhar() {
@@ -291,12 +338,12 @@ function desenharTom() {
   const v = tomAtual();
   $("#tom-valor").textContent = v > 0 ? `+${v}` : String(v);
   $("#vol-valor").textContent = st.volume;
-  const e = $("#ext");
-  e.className = extensao.ok ? "ext-ok" : "ext-falta";
-  e.title = extensao.ok ? `Extensão de tom ativa ${extensao.versao}` : "Extensão de tom não encontrada";
-  $("#cfg-ext").innerHTML = extensao.ok
-    ? `<span class="ext-ok">● Ativa</span> ${esc(extensao.versao)}${extensao.erro ? ` — ${esc(extensao.erro)}` : ""}`
-    : `<span class="ext-falta">● Não encontrada</span> (ela responde quando um vídeo está tocando)`;
+  const ok = Boolean(tomCap?.ativo), e = $("#ext");
+  e.className = ok ? "ext-ok" : "ext-falta";
+  e.title = ok ? "Mudança de tom ligada" : "Mudança de tom desligada (⚙ → Tom)";
+  $("#cfg-ext").innerHTML = ok ? `<span class="ext-ok">● Ligada</span>`
+    : temSuporte() ? `<span class="ext-falta">● Desligada</span>` : `<span class="ext-falta">● Este navegador não consegue mudar o tom</span> (use o Chrome ou o Edge do computador)`;
+  $("#cfg-tom").classList.toggle("escondido", ok || !temSuporte());
 }
 
 let faixaTimer;
@@ -309,8 +356,8 @@ function mostrarFaixa(txt) {
 
 // ---------------------------------------------------------------- controles
 function playPause() {
-  if (!player || !st.agora) return;
-  if (player.getPlayerState() === YT.PlayerState.PLAYING) player.pauseVideo(); else player.playVideo();
+  if (!st.agora) return;
+  if (yt.estado() === 1) yt.pausar(); else yt.tocar();
 }
 function proximo() {
   if (chamando) comecar(chamando);
@@ -319,7 +366,7 @@ function proximo() {
 }
 function volume(d) {
   st.volume = Math.max(0, Math.min(100, st.volume + d));
-  player?.setVolume?.(st.volume);
+  yt.volume(st.volume);
   guardar();
   desenharTom();
 }
@@ -340,14 +387,38 @@ function cicloQR() {
   toast(st.qr === "nenhum" ? "QR code escondido durante a música" : "QR code no canto durante a música", 1800);
 }
 
-$("#btn-ligar").addEventListener("click", () => {
+function ligarPalco() {
   ligado = true;
   $("#ligar").classList.add("escondido");
   document.documentElement.requestFullscreen?.().catch(() => {});
-  carregarApiYT();
+  if (!usaJanela()) carregarApiYT();
   if (st.agora) tocarVideo(st.agora.video.id); // voltou no meio de uma música
   else verificarFila();
+}
+function passo(n) {
+  ["#passo1", "#passo2", "#passo3"].forEach((id, i) => $(id).classList.toggle("escondido", i !== n - 1));
+  $("#ligar-erro").textContent = "";
+}
+$("#btn-ligar").addEventListener("click", ligarPalco);
+$("#btn-sem-tom").addEventListener("click", ligarPalco);
+$("#btn-comecar").addEventListener("click", ligarPalco);
+$("#btn-tom").addEventListener("click", () => {
+  janela = abrirJanela();
+  if (!janela) { $("#ligar-erro").textContent = "O Chrome bloqueou a janelinha do som: permita pop-ups deste site (ícone na barra de endereço) e tente de novo."; return; }
+  passo(2);
 });
+$("#btn-escolher").addEventListener("click", () => {
+  if (!janela || janela.closed) janela = abrirJanela();
+  if (!janela) { passo(1); $("#ligar-erro").textContent = "O Chrome bloqueou a janelinha do som: permita pop-ups deste site e tente de novo."; return; }
+  janela.focus();
+});
+$("#cfg-tom").addEventListener("click", () => {
+  if (!janela || janela.closed) janela = abrirJanela();
+  if (!janela) { toast("O Chrome bloqueou a janelinha: permita pop-ups deste site.", 6000); return; }
+  janela.focus();
+  toast("Na janelinha do som, clique em “🎚 Ligar o som do palco” e depois em Compartilhar.", 7000);
+});
+if (!temSuporte()) { $("#btn-tom").classList.add("escondido"); $("#btn-ligar").classList.add("btn-primario"); }
 $("#ch-comecar").addEventListener("click", () => chamando && comecar(chamando));
 $("#ch-pular").addEventListener("click", pular);
 $("#b-play").addEventListener("click", playPause);
@@ -444,7 +515,7 @@ function mostrarBarra() {
   $("#barra").classList.remove("sumida");
   clearTimeout(barraTimer);
   barraTimer = setTimeout(function esconder() {
-    const pausado = st.agora && player?.getPlayerState?.() === 2;
+    const pausado = st.agora && yt.estado() === 2;
     if ($("#barra").matches(":hover") || pausado) barraTimer = setTimeout(esconder, 1500);
     else $("#barra").classList.add("sumida");
   }, 3000);
@@ -456,5 +527,5 @@ window.addEventListener("blur", () => setTimeout(() => {
   if (document.activeElement?.tagName === "IFRAME") { document.activeElement.blur(); window.focus(); }
 }, 0));
 
-window.__palco = { st, receberPedido, publicarEstado, extensao: () => extensao }; // para testes
+window.__palco = { st, receberPedido, publicarEstado, tom: () => Boolean(tomCap?.ativo), yt }; // para testes
 iniciar().catch((e) => { $("#ligar-erro").textContent = e.message; });

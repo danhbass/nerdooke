@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="/css/estilo.css">
 </head>
 <body class="palco">
-<div id="video" class="escondido"><div id="video-alvo"></div></div>
+<div id="video" class="escondido"><div id="video-alvo"></div><video id="tela" class="tela escondido" muted playsinline></video></div>
 
 <section id="espera" class="espera">
   <div>
@@ -24,10 +24,26 @@
 </section>
 
 <section id="ligar" class="chamada">
-  <div>
-    <h1>🎤 nerdookê</h1>
-    <p>Clique para ligar o palco (tela cheia e som liberado).</p>
-    <button id="btn-ligar" class="btn btn-primario">▶ Ligar o palco</button>
+  <div class="ligar-caixa">
+    <div id="passo1">
+      <h1>🎤 nerdookê</h1>
+      <p>Para poder mudar o tom, o palco abre uma <b>janelinha do som</b> que toca o vídeo.</p>
+      <button id="btn-tom" class="btn btn-primario">🎚 Ligar com mudança de tom</button>
+      <button id="btn-ligar" class="btn">▶ Ligar sem mudar o tom</button>
+    </div>
+    <div id="passo2" class="escondido">
+      <h1>Agora na janelinha do som</h1>
+      <p>Na janelinha <b>“nerdookê · som do palco”</b> que abriu, clique em <b>🎚 Ligar o som do palco</b>
+        e depois em <b>Compartilhar</b>. Esta tela avança sozinha.</p>
+      <button id="btn-escolher" class="btn btn-primario">🔎 Mostrar a janelinha do som</button>
+      <button id="btn-sem-tom" class="btn">Continuar sem mudar o tom</button>
+    </div>
+    <div id="passo3" class="escondido">
+      <h1>✓ Tom liberado</h1>
+      <p>Deixe a janelinha do som aberta atrás do palco (pode cobrir, só não minimize nem feche).<br>
+        Se aparecer a faixa “compartilhando esta aba”, clique em <b>Ocultar</b>.</p>
+      <button id="btn-comecar" class="btn btn-primario">⛶ Tela cheia e começar</button>
+    </div>
     <p id="ligar-erro" class="erro"></p>
   </div>
 </section>
@@ -53,7 +69,7 @@
     <button id="b-play" class="btn btn-pequeno" title="Tocar / pausar (Espaço)">⏯</button>
     <button id="b-prox" class="btn btn-pequeno" title="Próximo cantor (N)">⏭</button>
   </div>
-  <div class="grupo" title="Tom (− e +). Precisa da extensão do nerdookê no Chrome.">
+  <div class="grupo" title="Tom (− e +). Funciona com o palco ligado em “Ligar com mudança de tom”.">
     TOM <button id="b-tom-menos" class="btn btn-pequeno" aria-label="Baixar o tom">−</button>
     <span id="tom-valor" class="tom-valor">0</span>
     <button id="b-tom-mais" class="btn btn-pequeno" aria-label="Subir o tom">+</button>
@@ -106,9 +122,11 @@
     </p>
   </div>
   <div class="cartao">
-    <b>Extensão de tom</b>
+    <b>Tom</b>
     <p id="cfg-ext" style="margin:6px 0"></p>
-    <small>Instale a pasta <code>extensao/</code> do projeto no Chrome deste computador (veja o LEIAME).</small>
+    <button id="cfg-tom" class="btn btn-pequeno">🎚 Ligar a mudança de tom</button>
+    <p class="apagado" style="margin:6px 0 0"><small>Funciona no Chrome ou Edge do computador. Usa a janelinha
+      “nerdookê · som do palco”: deixe-a aberta atrás do palco.</small></p>
   </div>
   <button id="cfg-sair" class="btn">🚪 Sair (admin)</button>
 </aside>
@@ -129,6 +147,7 @@
   </div>
 </section>
 
+<script src="/vendor/soundtouch.js"></script>
 <script type="module" src="/js/palco.js"></script>
 </body>
 </html>
