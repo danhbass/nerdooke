@@ -122,13 +122,16 @@ function desenhar() {
 }
 
 // ---------------------------------------------------------------- busca
+let seqBusca = 0; // uma busca que volta depois de a tela ser limpa não aparece mais
 async function buscar(q) {
   q = q.trim();
   if (q.length < 2) return;
+  const minha = ++seqBusca;
   $("#sugestoes").classList.add("escondido");
   $("#resultados").innerHTML = `<p class="apagado">Procurando no YouTube…</p>`;
   try {
     const d = await api(`/api/busca?q=${encodeURIComponent(q)}&k=${karaoke ? 1 : 0}`, { convite });
+    if (minha !== seqBusca) return;
     resultados = d.itens;
     $("#resultados").innerHTML = resultados.map((v, i) => `<button class="resultado" data-i="${i}">
       <img src="https://i.ytimg.com/vi/${esc(v.id)}/mqdefault.jpg" alt="" loading="lazy">
@@ -136,10 +139,18 @@ async function buscar(q) {
       || `<p class="apagado">Nada encontrado. Tente outro nome${karaoke ? " ou desligue \"Só karaokê\"" : ""}.</p>`;
   } catch (e) {
     conviteRecusado(e);
-    $("#resultados").innerHTML = `<p class="erro">${esc(e.message)}</p>`;
+    if (minha === seqBusca) $("#resultados").innerHTML = `<p class="erro">${esc(e.message)}</p>`;
   }
 }
 let resultados = [];
+// Busca limpa: ao voltar para "Escolher", depois de pedir a música e ao tocar numa tag de sugestões
+function limparBusca() {
+  ++seqBusca;
+  $("#busca").value = "";
+  resultados = [];
+  $("#resultados").innerHTML = "";
+  $("#sugestoes").classList.remove("escondido");
+}
 $("#form-busca").addEventListener("submit", (ev) => { ev.preventDefault(); $("#busca").blur(); buscar($("#busca").value); });
 $("#busca").addEventListener("input", () => {
   if (!$("#busca").value.trim()) { $("#resultados").innerHTML = ""; $("#sugestoes").classList.remove("escondido"); }
@@ -164,7 +175,7 @@ function desenharSugestoes() {
   $("#sug-lista").innerHTML = (categorias[cat]?.musicas || []).map((m, i) => `<li data-s="${i}" style="cursor:pointer">
     <div class="info"><b>${esc(m.titulo)}</b><small>${esc(m.artista)}</small></div><span class="apagado">🔎</span></li>`).join("");
 }
-$("#sug-chips").addEventListener("click", (ev) => { const b = ev.target.closest("[data-c]"); if (b) { cat = Number(b.dataset.c); desenharSugestoes(); } });
+$("#sug-chips").addEventListener("click", (ev) => { const b = ev.target.closest("[data-c]"); if (b) { cat = Number(b.dataset.c); limparBusca(); desenharSugestoes(); } });
 $("#sug-lista").addEventListener("click", (ev) => {
   const li = ev.target.closest("[data-s]");
   if (!li) return;
@@ -208,6 +219,7 @@ $("#pv-fila").addEventListener("click", async () => {
       desenhar();
     }, 15000));
     fecharPrevia();
+    limparBusca();
     toast(`"${v.titulo}" foi para a fila`);
     aba = "fila";
     desenhar();
@@ -238,7 +250,13 @@ $("#fila").addEventListener("click", async (ev) => {
   catch (e) { toast(e.message); }
 });
 $("#dica-ok").addEventListener("click", () => { localStorage.setItem("dicaVista", "1"); desenhar(); });
-$("#abas").addEventListener("click", (ev) => { const b = ev.target.closest("[data-aba]"); if (b) { aba = b.dataset.aba; desenhar(); } });
+$("#abas").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-aba]");
+  if (!b) return;
+  if (b.dataset.aba === "escolher") limparBusca(); // tocar em "Escolher" de novo começa do zero
+  aba = b.dataset.aba;
+  desenhar();
+});
 
 $("#b-karaoke").classList.toggle("ativo", karaoke);
 $("#b-karaoke").setAttribute("aria-pressed", String(karaoke));

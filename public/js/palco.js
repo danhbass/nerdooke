@@ -689,6 +689,9 @@ $("#tv-res").addEventListener("click", (ev) => {
   desenhar();
   publicarEstado();
   verificarFila();
+  $("#tv-q").value = ""; // pedido feito: a busca volta limpa para o próximo
+  $("#tv-res").innerHTML = "";
+  tvRes = [];
   toast(`"${v.titulo}" entrou na fila`);
 });
 
