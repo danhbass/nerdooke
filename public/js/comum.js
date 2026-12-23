@@ -78,15 +78,15 @@ export async function abrir(texto, topico) {
   } catch { return null; }
 }
 
-// a última mensagem assinada do tópico (ou null)
-export async function ultima(topico, desde = "12h") {
+// a última mensagem assinada do tópico que passa no filtro (ou null)
+export async function ultima(topico, desde = "12h", aceitar = () => true) {
   const r = await fetch(`${NTFY}/${topico}/json?poll=1&since=${encodeURIComponent(desde)}`, { signal: AbortSignal.timeout(10000) });
   if (!r.ok) throw new Error(`ntfy ${r.status}`);
   const linhas = (await r.text()).trim().split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return {}; } })
     .filter((m) => m.event === "message");
   for (const m of linhas.reverse()) {
     const v = await abrir(m.message, topico);
-    if (v) return { id: m.id, ...v };
+    if (v && aceitar(v.dados)) return { id: m.id, ...v };
   }
   return null;
 }

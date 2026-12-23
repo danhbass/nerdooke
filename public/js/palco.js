@@ -1,7 +1,7 @@
 // Palco (TV). Guarda a fila no próprio navegador, recebe os pedidos dos celulares pelo ntfy e publica o estado.
 // O vídeo toca no player oficial do YouTube: direto no palco (tom original) ou na "janela do som", que o palco
 // captura para mudar o tom sem instalar nada (veja tom.js).
-import { $, $$, api, aleatorio, desenharQR, esc, gravarJSON, lerJSON, mmss, ouvir, publicar, toast, topicoPedidos } from "/js/comum.js";
+import { $, $$, api, aleatorio, desenharQR, esc, gravarJSON, lerJSON, mmss, ouvir, publicar, toast, topicoEstado, topicoPedidos, ultima } from "/js/comum.js";
 import { abrirJanela, temSuporte, usarCaptura } from "/js/tom.js";
 
 const MAX_FILA = 100, MAX_POR_PESSOA = 3, SEGUNDOS_CHAMADA = 8;
@@ -55,9 +55,7 @@ async function iniciar() {
     desenharEmprestados();
   }
   await garantirSala();
-  desenhar();
-  conectar();
-  publicarEstado(true);
+  desenhar(); // ouvir os pedidos e publicar a fila só depois do Começar (ligarPalco): abrir o link não rouba o palco
   // palco aberto por dias: renova o convite antes de vencer (a sala e a fila continuam; só o QR muda)
   setInterval(async () => {
     const antes = st.convite;
@@ -80,10 +78,68 @@ async function garantirSala(nova = false) {
 }
 const linkConvite = () => `${location.origin}/c#${st.convite}`;
 
+// ---------------------------------------------------------------- um palco por vez
+// O mesmo link (ou o login do admin) aberto em outro computador: o último que começou fica com o palco e o
+// outro para. Cada palco avisa no tópico de estado, com mensagem assinada, que começou; a hora que vale é a da
+// assinatura (do servidor), não a do relógio de cada computador.
+let dono = true, minhaPosse = 0, outraPosse = 0, pararDeVigiar = null;
+function reivindicar() {
+  minhaPosse = 0;
+  publicar("e", { posse: window.__palcoId }, { sala: st.sala, palco: P }).catch(() => {});
+}
+function vigiarPosse() {
+  pararDeVigiar?.();
+  pararDeVigiar = ouvir(topicoEstado(st.sala), (m, _id, { t }) => {
+    if (!m?.posse) return;
+    if (m.posse === window.__palcoId) { minhaPosse = t; if (outraPosse > minhaPosse) perdeuPalco(); return; }
+    outraPosse = Math.max(outraPosse, t);
+    if (minhaPosse && t > minhaPosse) perdeuPalco();
+  }, { desde: "2m" });
+}
+function perdeuPalco() {
+  if (!dono) return;
+  dono = false;
+  pararDeOuvir?.(); // os pedidos passam a ir só para o outro
+  cancelarChamada();
+  try { yt.pausar(); } catch { /* sem player */ }
+  $("#outro-palco").classList.remove("escondido");
+  document.exitFullscreen?.().catch(() => {});
+}
+$("#btn-usar-aqui").addEventListener("click", () => {
+  dono = true;
+  outraPosse = 0;
+  $("#outro-palco").classList.add("escondido");
+  conectar();
+  reivindicar();
+  publicarEstado(true);
+  if (st.agora) yt.tocar();
+  verificarFila();
+});
+
+// Computador novo (trocou de TV): a fila vem do último estado que o outro palco publicou, e os pedidos são
+// lidos só a partir dali (senão as músicas já cantadas voltariam para a fila).
+let desdePedidos = null;
+async function herdarFila() {
+  if (st.ultimoPedido || st.fila.length || st.agora) return; // este navegador já conhece a sala
+  try {
+    const u = await ultima(topicoEstado(st.sala), "12h", (d) => d?.v === 1 && Number.isFinite(d.ts) && Array.isArray(d.fila));
+    if (!u) return;
+    desdePedidos = String(Math.floor(u.dados.ts / 1000));
+    st.fila = (u.dados.fila || []).filter((x) => /^[A-Za-z0-9_-]{11}$/.test(x.i || "") && ehUid(x.u)).map((x) => ({
+      uid: x.u, dono: ehDono(x.o) ? x.o : "", nome: texto(x.n, 40) || "Sem nome", pedido: Date.now(),
+      video: { id: x.i, titulo: texto(x.t, 150), canal: "", dur: Number(x.d) || 0 },
+      tom: Number.isInteger(x.k) ? x.k : null }));
+    st.vistos = [...st.fila.map((x) => x.uid), ...(u.dados.agora?.u ? [u.dados.agora.u] : [])];
+    guardar();
+    desenhar();
+    if (st.fila.length) toast(`Fila trazida do outro computador: ${st.fila.length} música(s).`, 5000);
+  } catch { /* sem estado anterior: começa do zero */ }
+}
+
 function conectar() {
   pararDeOuvir?.();
   pararDeOuvir = ouvir(topicoPedidos(st.sala), receberPedido, {
-    desde: st.ultimoPedido || "all",
+    desde: st.ultimoPedido || desdePedidos || "all",
     aoMudarConexao: (ok) => { if (!ok) toast("Sem conexão com a sala (tentando de novo)…", 3000); },
   });
 }
@@ -139,6 +195,7 @@ function receberPedido(m, id, { t = 0, a = "" } = {}) {
 // ---------------------------------------------------------------- estado publicado (o que os celulares veem)
 let pubTimer = null, pubPendente = false;
 function publicarEstado(ja = false) {
+  if (!dono) return; // outro computador ficou com o palco
   pubPendente = true;
   if (pubTimer) return;
   pubTimer = setTimeout(async () => {
@@ -149,7 +206,8 @@ function publicarEstado(ja = false) {
     const est = { v: 1, ts: Date.now(),
       agora: a && { u: a.uid, n: a.nome, t: a.video.titulo, d: a.video.dur, i: a.inicio, tom: tomAtual() },
       prox: chamando?.uid || null,
-      fila: st.fila.map((x) => ({ u: x.uid, n: x.nome, t: x.video.titulo.slice(0, 70), d: x.video.dur })),
+      // i/o/k (vídeo, dono embaralhado, tom): para outro computador herdar a fila se trocar de TV
+      fila: st.fila.map((x) => ({ u: x.uid, n: x.nome, t: x.video.titulo.slice(0, 70), d: x.video.dur, i: x.video.id, o: x.dono, k: x.tom })),
       total: st.fila.length, recusados: st.recusados };
     // o ntfy aceita até 4 KB, e a assinatura e as aspas escapadas ocupam uma parte
     while (JSON.stringify(est).length > 3000 && est.fila.length) est.fila.pop();
@@ -160,7 +218,7 @@ function publicarEstado(ja = false) {
 
 // ---------------------------------------------------------------- fila e chamada
 function verificarFila() {
-  if (!ligado || st.agora || chamando || !st.fila.length) return;
+  if (!ligado || !dono || st.agora || chamando || !st.fila.length) return;
   chamar(st.fila[0]);
 }
 
@@ -427,13 +485,19 @@ function cicloQR() {
   toast(st.qr === "nenhum" ? "QR code escondido durante a música" : "QR code no canto durante a música", 1800);
 }
 
-function ligarPalco() {
+async function ligarPalco() {
+  if (ligado) return;
   ligado = true;
   vigiarJanela(false);
   tomCap?.retomar();
   $("#ligar").classList.add("escondido");
   document.documentElement.requestFullscreen?.().catch(() => {}); // só funciona se veio de um clique aqui
   setTimeout(dicaTelaCheia, 600);
+  vigiarPosse();
+  reivindicar(); // se este link estiver aberto em outro computador, aquele para
+  await herdarFila();
+  conectar();
+  publicarEstado(true);
   if (!usaJanela()) carregarApiYT();
   if (st.agora) tocarVideo(st.agora.video.id, Math.max(0, (st.agora.pos || 0) - 2)); // voltou no meio de uma música
   else verificarFila();
@@ -533,7 +597,7 @@ $("#cfg-copiar").addEventListener("click", async () => {
 });
 $("#cfg-nova").addEventListener("click", async () => {
   if (!confirm("Criar uma sala nova? O QR code muda, os links antigos param de funcionar e a fila atual é apagada.")) return;
-  try { await garantirSala(true); cancelarChamada(); terminar(); conectar(); $("#qr-canto").innerHTML = ""; desenhar(); publicarEstado(true); toast("Sala nova criada"); }
+  try { await garantirSala(true); cancelarChamada(); terminar(); conectar(); vigiarPosse(); reivindicar(); $("#qr-canto").innerHTML = ""; desenhar(); publicarEstado(true); toast("Sala nova criada"); }
   catch (e) { toast(e.message); }
 });
 // ---------------------------------------------------------------- palco para outra pessoa (só admin)

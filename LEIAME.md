@@ -81,6 +81,7 @@ Alguém pediu um palco? No seu palco, em ⚙ → **🎁 Palco para outra pessoa*
 
 O que a pessoa pode fazer: tocar, mexer na fila, pedir pela TV, mudar o tom e o volume, posicionar o QR. Ela **não** pode criar outros palcos nem entrar como admin. Cada palco tem sala própria, então duas festas no mesmo dia não se misturam. A fila fica no navegador dela.
 
+- **Um palco por vez:** se o mesmo link (ou o seu login de admin) for aberto em outro computador e alguém clicar em Começar lá, **o último que começou fica com o palco**. O anterior para na hora e mostra "Este palco foi aberto em outro computador", com o botão **Usar aqui de novo** para pegar de volta. Só abrir o link não rouba nada: vale o Começar. Ao trocar de TV, o computador novo **herda a fila** do anterior (a música que estava tocando lá não vem junto).
 - **O link vence sozinho** e não dá para cancelar antes (não há banco de dados onde marcar o cancelamento). Por isso o padrão é 1 dia. Em último caso, trocar o `SEGREDO` na Vercel derruba todos os palcos de uma vez, inclusive a sua sessão.
 - Quem tiver o link controla aquele palco: mande só para quem vai fazer a festa.
 - A cota grátis de buscas do YouTube é dividida entre todos os palcos (quando acaba, entra a busca gratuita).

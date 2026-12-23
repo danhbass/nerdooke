@@ -47,7 +47,7 @@ function receberEstado(e) {
 
 async function atualizar(pedirSeVazio = false) { // busca o último estado publicado pela TV
   try {
-    const u = await ultima(topicoEstado(sala));
+    const u = await ultima(topicoEstado(sala), "12h", (d) => d?.v === 1 && Number.isFinite(d.ts)); // pula os avisos de "palco aberto aqui"
     if (u) receberEstado(u.dados);
     else if (pedirSeVazio) enviar({ tipo: "oi" }).catch(() => {});
   } catch { /* o ouvinte tenta de novo */ }
