@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e0f1a">
+<title>nerdookê</title>
+<link rel="icon" href="/marca/icone.svg">
+<link rel="apple-touch-icon" href="/marca/icone-180.png">
+<link rel="stylesheet" href="/css/estilo.css">
+</head>
+<body class="celular">
+<header class="cel-topo">
+  <div class="linha">
+    <img class="logo" src="/marca/logo-sem-fundo.svg" alt="nerdookê">
+    <span id="conexao" class="apagado" style="margin-left:auto;font-size:13px"></span>
+  </div>
+  <nav class="abas" id="abas">
+    <button class="btn ativo" data-aba="escolher">🎵 Escolher</button>
+    <button class="btn" data-aba="fila">📋 Fila <span id="n-fila"></span></button>
+  </nav>
+</header>
+
+<main class="cel-corpo">
+  <section id="sem-sala" class="cartao escondido">
+    <h3>📷 Leia o QR code da TV</h3>
+    <p class="apagado">Para entrar na fila, aponte a câmera do celular para o QR code que aparece na TV do nerdookê.</p>
+  </section>
+
+  <section id="vez" class="cartao vez escondido" aria-live="polite">
+    <div class="vez-topo">🎤 É a sua vez!</div>
+    <div id="vez-musica" class="agora-sub"></div>
+    <div class="controle">
+      <button id="vez-tom-menos" class="btn btn-redondo" aria-label="Baixar o tom">−</button>
+      <div style="text-align:center"><small>TOM</small><br><b id="vez-tom">0</b></div>
+      <button id="vez-tom-mais" class="btn btn-redondo" aria-label="Subir o tom">+</button>
+    </div>
+    <p class="apagado" style="margin:8px 0"><small>O tom muda na TV se a extensão do nerdookê estiver instalada lá.</small></p>
+    <button id="vez-fim" class="btn" style="width:100%">⏹ Terminar minha vez</button>
+  </section>
+
+  <section id="proximo" class="cartao vez escondido" role="status">
+    <div class="vez-topo">⏭ Você é o próximo!</div>
+    <div id="proximo-musica" class="agora-sub"></div>
+  </section>
+
+  <section id="agora" class="cartao escondido">
+    <small>Tocando agora</small>
+    <div><b id="agora-titulo"></b></div>
+    <div id="agora-sub" class="agora-sub"></div>
+  </section>
+
+  <section id="aba-escolher">
+    <form id="form-busca" style="display:grid;gap:8px">
+      <input id="busca" type="search" placeholder="🔎 Música ou artista…" autocomplete="off" enterkeyhint="search">
+      <div style="display:flex;gap:8px;align-items:center">
+        <button id="b-karaoke" type="button" class="btn btn-pequeno ativo" aria-pressed="true">🎤 Só karaokê</button>
+        <button class="btn btn-primario btn-pequeno" type="submit" style="margin-left:auto">Buscar</button>
+      </div>
+    </form>
+    <div id="resultados" style="display:grid;gap:8px;margin-top:12px"></div>
+    <div id="sugestoes">
+      <h3>Sugestões</h3>
+      <div id="sug-chips" class="chips" style="margin:8px 0"></div>
+      <ul id="sug-lista" class="lista"></ul>
+    </div>
+  </section>
+
+  <section id="aba-fila" class="escondido">
+    <ol id="fila" class="lista"></ol>
+    <p id="fila-vazia" class="apagado">Ninguém na fila. Seja o primeiro!</p>
+  </section>
+</main>
+
+<dialog id="previa" class="previa">
+  <div class="previa-corpo">
+    <button id="pv-voltar" class="btn btn-pequeno" style="justify-self:start">← Voltar</button>
+    <div class="previa-video"><iframe id="pv-video" title="Prévia do vídeo" allow="encrypted-media; picture-in-picture" allowfullscreen></iframe></div>
+    <div><b id="pv-titulo"></b><br><small id="pv-sub"></small></div>
+    <label>Quem vai cantar? <input id="pv-nome" type="text" maxlength="40" autocomplete="name" placeholder="Seu nome (dueto: Ana &amp; Beto)"></label>
+    <div class="controle">
+      <button id="pv-tom-menos" class="btn btn-redondo" aria-label="Baixar o tom">−</button>
+      <div style="text-align:center"><small>TOM</small><br><b id="pv-tom">original</b></div>
+      <button id="pv-tom-mais" class="btn btn-redondo" aria-label="Subir o tom">+</button>
+    </div>
+    <small>Mais grave (−) ou mais agudo (+), meio tom por toque. Dá para mudar também na sua vez.</small>
+    <button id="pv-fila" class="btn btn-primario">➕ Pôr na fila</button>
+  </div>
+</dialog>
+
+<script type="module" src="/js/celular.js"></script>
+</body>
+</html>

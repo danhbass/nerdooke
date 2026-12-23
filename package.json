@@ -1,0 +1,12 @@
+{
+  "name": "nerdooke-compact",
+  "version": "1.0.0",
+  "private": true,
+  "description": "nerdookê compacto: videokê com vídeos do YouTube, fila pelo celular e palco na TV",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev": "node ferramentas/servidor-local.mjs",
+    "senha": "node ferramentas/gerar-hash.mjs"
+  }
+}

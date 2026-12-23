@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Palco · nerdookê</title>
+<link rel="icon" href="/marca/icone.svg">
+<link rel="stylesheet" href="/css/estilo.css">
+</head>
+<body class="palco">
+<div id="video" class="escondido"><div id="video-alvo"></div></div>
+
+<section id="espera" class="espera">
+  <div>
+    <img class="logo" src="/marca/logo-sem-fundo.svg" alt="nerdookê">
+    <h2>Leia o QR code e escolha sua música</h2>
+    <div id="espera-qr" class="espera-qr" aria-label="QR code para entrar na fila"></div>
+    <div id="espera-fila" class="escondido">
+      <h2>Próximos</h2>
+      <ol id="espera-lista" class="espera-proximos"></ol>
+    </div>
+    <p id="espera-dica" class="apagado"></p>
+  </div>
+</section>
+
+<section id="ligar" class="chamada">
+  <div>
+    <h1>🎤 nerdookê</h1>
+    <p>Clique para ligar o palco (tela cheia e som liberado).</p>
+    <button id="btn-ligar" class="btn btn-primario">▶ Ligar o palco</button>
+    <p id="ligar-erro" class="erro"></p>
+  </div>
+</section>
+
+<section id="chamada" class="chamada escondido" role="dialog" aria-label="Próximo cantor">
+  <div>
+    <h1>🎤 Próximo cantor</h1>
+    <p><b id="ch-nome"></b><br><span id="ch-musica" class="apagado"></span></p>
+    <div id="ch-contagem" class="contagem"></div>
+    <p>
+      <button id="ch-comecar" class="btn btn-primario">▶ Começar agora</button>
+      <button id="ch-pular" class="btn">⏭ Agora não (vai para o fim)</button>
+    </p>
+  </div>
+</section>
+
+<div id="borda-barra" class="borda-barra" aria-hidden="true"></div>
+<div id="qr-canto" class="qr-canto escondido" aria-hidden="true"></div>
+<div id="faixa" class="faixa-cantor escondido"></div>
+
+<nav id="barra" class="barra sumida" aria-label="Controles do palco">
+  <div class="grupo">
+    <button id="b-play" class="btn btn-pequeno" title="Tocar / pausar (Espaço)">⏯</button>
+    <button id="b-prox" class="btn btn-pequeno" title="Próximo cantor (N)">⏭</button>
+  </div>
+  <div class="grupo" title="Tom (− e +). Precisa da extensão do nerdookê no Chrome.">
+    TOM <button id="b-tom-menos" class="btn btn-pequeno" aria-label="Baixar o tom">−</button>
+    <span id="tom-valor" class="tom-valor">0</span>
+    <button id="b-tom-mais" class="btn btn-pequeno" aria-label="Subir o tom">+</button>
+    <span id="ext" class="ext-falta" title="">●</span>
+  </div>
+  <div class="grupo" title="Volume (↓ e ↑)">
+    🔊 <button id="b-vol-menos" class="btn btn-pequeno" aria-label="Diminuir o volume">−</button>
+    <span id="vol-valor" class="tom-valor">100</span>
+    <button id="b-vol-mais" class="btn btn-pequeno" aria-label="Aumentar o volume">+</button>
+  </div>
+  <div class="grupo">
+    <button id="b-fila" class="btn btn-pequeno" title="Fila (C)">📋 Fila <span id="n-fila"></span></button>
+    <button id="b-config" class="btn btn-pequeno" title="Sala e ajustes">⚙</button>
+    <button id="b-tela" class="btn btn-pequeno" title="Tela cheia (F)">⛶</button>
+    <button id="b-ajuda" class="btn btn-pequeno" title="Atalhos (?)">?</button>
+  </div>
+</nav>
+
+<aside id="painel-fila" class="lateral" aria-label="Fila">
+  <h3>📋 Fila <span id="fila-cont" class="apagado"></span> <button class="btn btn-pequeno" data-fechar>✕</button></h3>
+  <div id="fila-agora" class="cartao escondido"></div>
+  <ol id="fila-lista" class="lista"></ol>
+  <p id="fila-vazia" class="apagado">Ninguém na fila. Os celulares entram pelo QR code.</p>
+  <h3>➕ Pedir pela TV</h3>
+  <form id="tv-busca" class="linha" style="display:flex;gap:8px">
+    <input id="tv-q" type="search" placeholder="Música ou artista…" autocomplete="off">
+    <button class="btn" type="submit">🔎</button>
+  </form>
+  <label style="display:flex;gap:8px;align-items:center"><input id="tv-karaoke" type="checkbox" checked> 🎤 Só karaokê</label>
+  <ul id="tv-res" class="lista"></ul>
+</aside>
+
+<aside id="painel-config" class="lateral" aria-label="Sala e ajustes">
+  <h3>⚙ Sala e ajustes <button class="btn btn-pequeno" data-fechar>✕</button></h3>
+  <div class="cartao">
+    <b>Convite da sala</b>
+    <p class="apagado" style="margin:6px 0">Quem tiver o QR code (ou o link) pode pôr música na fila até <span id="cfg-validade"></span>.</p>
+    <button id="cfg-copiar" class="btn btn-pequeno">📋 Copiar o link</button>
+    <button id="cfg-nova" class="btn btn-pequeno">🔄 Nova sala</button>
+    <p class="apagado" style="margin:6px 0 0"><small>Nova sala: o QR code muda, os links antigos param de funcionar e a fila é zerada.</small></p>
+  </div>
+  <div class="cartao">
+    <b>QR code durante a música</b>
+    <p style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 0" id="cfg-qr">
+      <button class="btn btn-pequeno" data-qr="nenhum">Escondido</button>
+      <button class="btn btn-pequeno" data-qr="inf-dir">↘</button>
+      <button class="btn btn-pequeno" data-qr="inf-esq">↙</button>
+      <button class="btn btn-pequeno" data-qr="sup-dir">↗</button>
+      <button class="btn btn-pequeno" data-qr="sup-esq">↖</button>
+    </p>
+  </div>
+  <div class="cartao">
+    <b>Extensão de tom</b>
+    <p id="cfg-ext" style="margin:6px 0"></p>
+    <small>Instale a pasta <code>extensao/</code> do projeto no Chrome deste computador (veja o LEIAME).</small>
+  </div>
+  <button id="cfg-sair" class="btn">🚪 Sair (admin)</button>
+</aside>
+
+<section id="ajuda" class="ajuda escondido" role="dialog" aria-label="Atalhos">
+  <div class="cartao">
+    <h2 style="margin-top:0">⌨ Atalhos do palco</h2>
+    <div class="ajuda-grade">
+      <div><span><kbd>Espaço</kbd></span><span>tocar / pausar</span></div>
+      <div><span><kbd>N</kbd></span><span>próximo cantor</span></div>
+      <div><span><kbd>−</kbd> <kbd>+</kbd></span><span>baixar / subir o tom</span></div>
+      <div><span><kbd>↓</kbd> <kbd>↑</kbd></span><span>volume</span></div>
+      <div><span><kbd>C</kbd></span><span>fila e pedir pela TV</span></div>
+      <div><span><kbd>Q</kbd></span><span>QR code durante a música</span></div>
+      <div><span><kbd>F</kbd></span><span>tela cheia</span></div>
+      <div><span><kbd>?</kbd> / <kbd>Esc</kbd></span><span>mostrar / fechar esta ajuda</span></div>
+    </div>
+  </div>
+</section>
+
+<script type="module" src="/js/palco.js"></script>
+</body>
+</html>

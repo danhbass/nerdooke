@@ -1,0 +1,99 @@
+# nerdookê compacto
+
+Versão do nerdookê para a internet, **sem banco de dados e sem custo**:
+
+- **Palco (TV):** toca os vídeos do YouTube no player oficial e guarda a fila no próprio navegador.
+- **Celular:** cada um lê o QR code, procura no YouTube, vê a prévia, escolhe o tom e entra na fila. Na sua vez, o celular vira controle (tom e "terminar minha vez").
+- **Tom:** muda pela extensão do nerdookê, instalada no Chrome do computador da TV.
+- **Admin:** só o email `danielrenato@outlook.com` entra. A senha fica só como hash, numa variável da Vercel.
+
+| Página | Quem usa |
+|---|---|
+| `/palco` | O computador ligado na TV (pede login de admin) |
+| `/c` | Os celulares (abre pelo QR code) |
+| `/login` | Entrada do admin |
+
+## Como funciona (e por que não tem banco)
+
+```
+celular ──/api/publicar──► ntfy.sh (tópico de pedidos) ──► palco (guarda a fila)
+celular ◄──────────────── ntfy.sh (tópico de estado)  ◄──/api/publicar── palco
+celular / palco ──/api/busca──► API do YouTube (resposta guardada 7 dias no cache da Vercel)
+                                └─ sem cota ou sem chave: busca gratuita do próprio site do YouTube
+```
+
+- Cada sala tem um código longo e aleatório. O QR code leva um **convite assinado** que vale 7 dias. O palco renova o convite sozinho, e ⚙ → "Nova sala" troca o código (os links antigos param de funcionar).
+- O [ntfy.sh](https://ntfy.sh) é um serviço gratuito de mensagens. Ele não aceita envios direto do navegador, então os envios passam pela função `/api/publicar`. Lá, quem tem o convite só pode mandar pedidos, e só o admin pode publicar o estado da sala.
+- Dois PCs com o palco aberto têm cada um a sua sala e a sua fila. O QR code de cada TV leva para a fila certa.
+
+## Publicar na Vercel (grátis)
+
+1. **Gere a senha do admin** neste computador (precisa do Node 20 ou mais novo):
+   ```bash
+   cd "/mnt/de481cbc-cee2-46d2-bd19-e998187a4b38/acervo/nerdookê_compact" && node ferramentas/gerar-hash.mjs
+   ```
+   O programa pede a senha (ela não aparece na tela, mínimo 12 caracteres) e mostra duas linhas: `ADMIN_SENHA_HASH=…` e `SEGREDO=…`. Guarde as duas.
+2. **Crie a chave do YouTube** (grátis):
+   1. Abra o [Google Cloud Console](https://console.cloud.google.com/) e crie um projeto.
+   2. Em "APIs e serviços" → "Biblioteca", ative a **YouTube Data API v3**.
+   3. Em "Credenciais" → "Criar credenciais" → "Chave de API".
+   4. Em "Restrições de API", restrinja a chave à YouTube Data API v3.
+3. **Crie o projeto na Vercel** com uma conta Hobby (grátis):
+   - Opção A: suba esta pasta para um repositório no GitHub e importe o repositório na Vercel.
+   - Opção B: rode `npx vercel` dentro desta pasta.
+   - Em "Framework Preset", escolha **Other**. Não precisa de comando de build.
+4. **Variáveis de ambiente** (Project → Settings → Environment Variables):
+
+   | Variável | Valor |
+   |---|---|
+   | `ADMIN_SENHA_HASH` | a linha gerada no passo 1 (só o que vem depois do `=`) |
+   | `SEGREDO` | a outra linha do passo 1 |
+   | `YOUTUBE_API_KEY` | a chave do passo 2 |
+   | `ADMIN_EMAIL` | *(opcional)* outro email de admin; o padrão é danielrenato@outlook.com |
+
+   Depois de salvar as variáveis, faça um novo deploy ("Redeploy").
+5. **Instale a extensão de tom** no Chrome do computador da TV. O passo a passo está em [extensao/LEIA-ME.txt](extensao/LEIA-ME.txt).
+6. Abra `https://<seu-projeto>.vercel.app/palco`, entre e clique em **▶ Ligar o palco**. Arraste a janela para a TV.
+
+Para trocar a senha, gere um hash novo e troque `ADMIN_SENHA_HASH` na Vercel. Se trocar o `SEGREDO`, todo mundo sai, incluindo o admin, e os QR codes antigos param de valer.
+
+## Testar no próprio computador
+
+```bash
+cd "/mnt/de481cbc-cee2-46d2-bd19-e998187a4b38/acervo/nerdookê_compact" && node ferramentas/servidor-local.mjs
+```
+
+Antes, crie um arquivo `.env` nesta pasta com as mesmas variáveis do passo 4 (a chave do YouTube é opcional: sem ela, a busca gratuita é usada). Abra `http://localhost:3000/palco`.
+
+## Palco: atalhos
+
+| Tecla | O que faz |
+|---|---|
+| Espaço | tocar / pausar |
+| N | próximo cantor |
+| − e + | baixar / subir o tom (precisa da extensão) |
+| ↓ e ↑ | volume |
+| C | fila: começar, subir, descer, tirar, e pedir pela TV |
+| Q | QR code num canto durante a música (ou escondido) |
+| F | tela cheia |
+| ? | mostra os atalhos |
+
+Quando chega a vez de alguém, a TV mostra **"Próximo cantor"** com contagem de 8 segundos. Os botões são "Começar agora" e "Agora não", que manda a pessoa para o fim da fila. Vídeos que o dono bloqueou fora do YouTube são pulados sozinhos.
+
+## Limites (plano grátis)
+
+- **Busca no YouTube:** a cota grátis da API é de 10.000 unidades por dia. Cada busca nova gasta cerca de 101, ou seja, umas **95 buscas novas por dia**. A mesma busca repetida em até 7 dias sai do cache e não gasta cota. Passar da cota **não gera cobrança**.
+- **Quando a cota acaba** (ou se a chave não foi configurada), a busca passa sozinha para a **busca gratuita**: a mesma que o site do YouTube faz, sem chave e sem limite fixo. Depois de esgotar a cota, a API só é tentada de novo uma hora depois. A cota zera à meia-noite do Pacífico (5h em Brasília). Essa busca gratuita não é um serviço oficial: o YouTube pode mudá-la ou limitar os servidores da Vercel sem aviso. Ela também não informa se o vídeo pode tocar fora do YouTube (o palco pula os que não podem).
+- **ntfy.sh:** mensagens de até 4 KB, guardadas por 12 horas, com limite de envios por endereço de internet. Todos os envios saem dos servidores da Vercel. Se o ntfy.sh limitar ou bloquear esses endereços, a fila para de sincronizar. Isso **não pôde ser testado antes do deploy**. Se acontecer, dá para apontar para outro servidor ntfy: `NTFY_URL` na Vercel e `NTFY` em `public/js/comum.js`, mais o `connect-src` em `vercel.json`.
+- **Vídeos:** tocam com os anúncios do YouTube. Alguns canais não deixam o vídeo tocar fora do YouTube; o palco pula esses.
+- **Tom:** só no Chrome (ou Edge/Brave) com a extensão. Sem ela, o vídeo toca no tom original. As regras do YouTube para desenvolvedores não permitem que o site altere o som, por isso a mudança fica numa extensão que roda só no seu navegador.
+- **Fila:** até 100 músicas, e até 3 esperando por celular. A fila fica no navegador do palco: se ele for limpo ou trocado, a fila recomeça.
+
+## Segurança e privacidade
+
+- A senha nunca é guardada: só o hash scrypt, numa variável da Vercel. Um login errado leva cerca de 1 segundo e a mensagem não diz se o erro foi no email ou na senha.
+- A sessão do admin é um cookie `HttpOnly`, `Secure` e `SameSite=Strict`, assinado com o `SEGREDO`, que vale 30 dias. As funções só aceitam POST em JSON vindo do próprio site.
+- O site não pode ser embutido em outros sites e tem uma política de conteúdo restrita (sem scripts de fora, só os do YouTube).
+- **O que passa pelo ntfy.sh:** os nomes que as pessoas digitam e os títulos das músicas da sala, guardados lá por até 12 horas. Quem tem o QR code consegue ler a fila. Para uma festa entre amigos isso é aceitável, mas não use nomes completos ou dados sensíveis.
+- Um convidado com o QR code consegue mexer na fila mandando mensagens direto ao ntfy, fora do site. O palco aceita de cada celular só o que é dele (pedir, tirar o próprio pedido, controlar a própria vez).
+- Nenhuma dependência externa é instalada (sem `node_modules`). As únicas bibliotecas são o gerador de QR code (MIT) e o SoundTouch na extensão (LGPL), ambas copiadas na pasta.
