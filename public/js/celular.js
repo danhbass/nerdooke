@@ -186,20 +186,106 @@ $("#sug-lista").addEventListener("click", (ev) => {
 });
 
 // ---------------------------------------------------------------- prévia e pedido
-let pv = null;
+let pv = null, seqPrevia = 0;
 function abrirPrevia(v) {
-  pv = { v, tom: 0 };
+  const minha = ++seqPrevia;
+  pv = { v, tom: 0, deezer: null };
   $("#pv-titulo").textContent = v.titulo;
   $("#pv-sub").textContent = `${v.canal}${v.dur ? ` · ${mmss(v.dur)}` : ""}`;
-  $("#pv-video").src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.id)}?playsinline=1&rel=0`;
   $("#pv-nome").value = localStorage.getItem("nome") || "";
+  pararSom();
+  $("#pv-ouvir").classList.add("escondido");
+  mostrarAbaPrevia("letra");
+  $("#pv-letra").innerHTML = `<p class="apagado">Procurando a letra…</p>`;
+  $("#pv-letra").scrollTop = 0;
   desenharTomPrevia();
   $("#previa").showModal();
+  $("#pv-voltar").focus(); // o teclado não abre sozinho no campo do nome
+  const q = new URLSearchParams({ id: v.id, titulo: v.titulo.slice(0, 150), canal: (v.canal || "").slice(0, 80), dur: String(v.dur || 0) });
+  api(`/api/previa?${q}`, { convite }).then((d) => {
+    if (minha !== seqPrevia) return; // já abriu outra música (ou fechou)
+    desenharLetra(d);
+    pv.deezer = d.deezer || null;
+    $("#pv-ouvir").classList.toggle("escondido", !pv.deezer);
+  }).catch((e) => {
+    conviteRecusado(e);
+    if (minha === seqPrevia) $("#pv-letra").innerHTML = `<p class="apagado">Não deu para buscar a letra agora. Veja o vídeo na aba 🎬 Vídeo.</p>`;
+  });
 }
-function fecharPrevia() { $("#pv-video").src = "about:blank"; $("#previa").close(); }
+
+// Letra em estrofes; a estrofe que se repete (de 2 linhas ou mais) é marcada como refrão.
+function desenharLetra(d) {
+  if (!d.letra) {
+    $("#pv-letra").innerHTML = `<p>Não achei a letra desta música.</p><p class="apagado">Dá para ver o vídeo na aba 🎬 Vídeo.</p>`;
+    return;
+  }
+  const estrofes = d.letra.split(/\n\s*\n/).map((e) => e.trim()).filter(Boolean);
+  const chave = (e) => e.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "");
+  const vezes = new Map();
+  for (const e of estrofes) vezes.set(chave(e), (vezes.get(chave(e)) || 0) + 1);
+  $("#pv-letra").innerHTML = estrofes.map((e) => {
+    const refrao = vezes.get(chave(e)) > 1 && e.includes("\n");
+    return `<p${refrao ? ' class="refrao"' : ""}>${esc(e)}</p>`;
+  }).join("") + `<p class="fonte">${esc([d.artista, d.musica].filter(Boolean).join(" – "))} · letra do LRCLIB</p>`;
+}
+
+function mostrarAbaPrevia(qual) {
+  $$("#pv-abas [data-pv]").forEach((b) => { b.classList.toggle("ativo", b.dataset.pv === qual); b.setAttribute("aria-pressed", String(b.dataset.pv === qual)); });
+  $("#pv-letra").classList.toggle("escondido", qual !== "letra");
+  $("#pv-caixa-video").classList.toggle("escondido", qual !== "video");
+  if (qual === "video") {
+    pararSom();
+    const src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(pv.v.id)}?playsinline=1&rel=0`;
+    if ($("#pv-video").getAttribute("src") !== src) $("#pv-video").src = src; // o vídeo só carrega se a pessoa pedir
+  } else if ($("#pv-video").getAttribute("src") !== "about:blank") $("#pv-video").src = "about:blank";
+}
+$("#pv-abas").addEventListener("click", (ev) => { const b = ev.target.closest("[data-pv]"); if (b && pv) mostrarAbaPrevia(b.dataset.pv); });
+
+// Trecho de 30 s do Deezer. O endereço vence logo, então só é pedido quando a pessoa toca em "Ouvir".
+const audio = $("#pv-audio");
+function desenharSom(tocando) {
+  $("#pv-ouvir").textContent = tocando ? "⏸ Parar" : "▶ Ouvir 30 s";
+  $("#pv-ouvir").setAttribute("aria-pressed", String(tocando));
+}
+function pararSom() {
+  audio.pause();
+  audio.removeAttribute("src");
+  audio.load();
+  desenharSom(false);
+}
+audio.addEventListener("ended", () => desenharSom(false));
+audio.addEventListener("pause", () => desenharSom(false));
+audio.addEventListener("playing", () => desenharSom(true));
+$("#pv-ouvir").addEventListener("click", async () => {
+  if (!pv?.deezer) return;
+  if (!audio.paused) { audio.pause(); return; }
+  const minha = seqPrevia;
+  $("#pv-ouvir").disabled = true;
+  $("#pv-ouvir").textContent = "⏳ Carregando…";
+  try {
+    if (!audio.getAttribute("src")) {
+      const d = await api(`/api/previa?som=${encodeURIComponent(pv.deezer)}`, { convite, ms: 10000 });
+      if (minha !== seqPrevia) return;
+      if (!d.previa) { $("#pv-ouvir").classList.add("escondido"); toast("Esta música não tem trecho para ouvir."); return; }
+      audio.src = d.previa;
+    }
+    await audio.play();
+  } catch (e) {
+    conviteRecusado(e);
+    if (minha === seqPrevia) { audio.removeAttribute("src"); toast("Não deu para tocar o trecho agora."); }
+  } finally {
+    $("#pv-ouvir").disabled = false;
+    if (audio.paused) desenharSom(false);
+  }
+});
+
+function largarPrevia() { ++seqPrevia; $("#pv-video").src = "about:blank"; pararSom(); }
+// Limpa aqui mesmo: o evento "close" pode chegar atrasado (ou nem chegar, em alguns navegadores embutidos).
+function fecharPrevia() { largarPrevia(); $("#previa").close(); }
 function desenharTomPrevia() { $("#pv-tom").textContent = pv.tom > 0 ? `+${pv.tom}` : pv.tom < 0 ? String(pv.tom) : "original"; }
 $("#pv-voltar").addEventListener("click", fecharPrevia);
-$("#previa").addEventListener("close", () => { $("#pv-video").src = "about:blank"; });
+$("#previa").addEventListener("close", largarPrevia); // fechou pelo botão "voltar" do celular (Esc)
+$("#previa").addEventListener("cancel", largarPrevia);
 $("#pv-tom-menos").addEventListener("click", () => { pv.tom = Math.max(-12, pv.tom - 1); desenharTomPrevia(); });
 $("#pv-tom-mais").addEventListener("click", () => { pv.tom = Math.min(12, pv.tom + 1); desenharTomPrevia(); });
 $("#pv-fila").addEventListener("click", async () => {

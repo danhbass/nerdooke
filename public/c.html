@@ -31,7 +31,7 @@
     <b>👋 Como funciona</b>
     <ol class="dica-passos">
       <li>🔎 Procure a música pelo nome ou pelo artista (ou toque numa sugestão).</li>
-      <li>👆 Toque nela, escreva seu nome e toque em <b>Pôr na fila</b>.</li>
+      <li>👆 Toque nela para ver a letra e ouvir um pedacinho. Escreva seu nome e toque em <b>Pôr na fila</b>.</li>
       <li>📳 Quando chegar a sua vez, o celular vibra e vira o <b>controle do tom</b>.</li>
     </ol>
     <button id="dica-ok" class="btn btn-pequeno btn-primario">Entendi</button>
@@ -82,19 +82,31 @@
   </section>
 </main>
 
-<dialog id="previa" class="previa">
+<dialog id="previa" class="previa" aria-labelledby="pv-titulo">
   <div class="previa-corpo">
-    <button id="pv-voltar" class="btn btn-pequeno" style="justify-self:start">← Voltar</button>
-    <div class="previa-video"><iframe id="pv-video" title="Prévia do vídeo" allow="encrypted-media; picture-in-picture" allowfullscreen></iframe></div>
-    <div><b id="pv-titulo"></b><br><small id="pv-sub"></small></div>
-    <label>Quem vai cantar? <input id="pv-nome" type="text" maxlength="40" autocomplete="name" placeholder="Seu nome (dueto: Ana &amp; Beto)"></label>
-    <div class="controle">
-      <button id="pv-tom-menos" class="btn btn-redondo" aria-label="Baixar o tom">−</button>
-      <div style="text-align:center"><small>TOM</small><br><b id="pv-tom">original</b></div>
-      <button id="pv-tom-mais" class="btn btn-redondo" aria-label="Subir o tom">+</button>
+    <div class="previa-topo">
+      <button id="pv-voltar" class="btn btn-pequeno" aria-label="Voltar para a busca">←</button>
+      <div class="previa-nome"><b id="pv-titulo"></b><small id="pv-sub"></small></div>
     </div>
-    <small>Mais grave (−) ou mais agudo (+), meio tom por toque. Dá para mudar também na sua vez.</small>
-    <button id="pv-fila" class="btn btn-primario">➕ Pôr na fila</button>
+    <nav class="abas" id="pv-abas">
+      <button class="btn ativo" data-pv="letra" aria-pressed="true">📝 Letra</button>
+      <button class="btn" data-pv="video" aria-pressed="false">🎬 Vídeo</button>
+    </nav>
+    <div id="pv-letra" class="previa-letra" tabindex="0" aria-live="polite"></div>
+    <div id="pv-caixa-video" class="previa-video escondido"><iframe id="pv-video" title="Prévia do vídeo" allow="encrypted-media; picture-in-picture" allowfullscreen></iframe></div>
+    <div class="previa-acoes">
+      <div class="previa-linha">
+        <button id="pv-ouvir" class="btn escondido" aria-pressed="false">▶ Ouvir 30 s</button>
+        <div class="previa-tom" role="group" aria-label="Tom: mais grave (−) ou mais agudo (+), meio tom por toque">
+          <button id="pv-tom-menos" class="btn btn-redondo" aria-label="Baixar o tom">−</button>
+          <div><small>TOM</small><b id="pv-tom">original</b></div>
+          <button id="pv-tom-mais" class="btn btn-redondo" aria-label="Subir o tom">+</button>
+        </div>
+      </div>
+      <input id="pv-nome" type="text" maxlength="40" autocomplete="name" aria-label="Quem vai cantar?" placeholder="Quem vai cantar? (dueto: Ana &amp; Beto)">
+      <button id="pv-fila" class="btn btn-primario">➕ Pôr na fila</button>
+    </div>
+    <audio id="pv-audio" preload="none"></audio>
   </div>
 </dialog>
 

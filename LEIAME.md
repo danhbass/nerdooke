@@ -3,7 +3,7 @@
 Versão do nerdookê para a internet, **sem banco de dados e sem custo**:
 
 - **Palco (TV):** toca os vídeos do YouTube no player oficial e guarda a fila no próprio navegador.
-- **Celular:** cada um lê o QR code, procura no YouTube, vê a prévia, escolhe o tom e entra na fila. Na sua vez, o celular vira controle (tom e "terminar minha vez").
+- **Celular:** cada um lê o QR code, procura no YouTube, vê a prévia (letra da música, um trecho de 30 s para ouvir e o vídeo), escolhe o tom e entra na fila. Na sua vez, o celular vira controle (tom e "terminar minha vez").
 - **Tom:** muda sem instalar nada. O palco abre uma "janelinha do som" que toca o vídeo, captura essa janela (imagem e som), muda o tom e toca o resultado. O Chrome pede uma vez por sessão para "compartilhar" a janelinha.
 - **Admin:** só o email `danielrenato@outlook.com` entra. A senha fica só como hash, numa variável da Vercel.
 
@@ -20,6 +20,7 @@ celular ──/api/publicar──► ntfy.sh (tópico de pedidos) ──► palc
 celular ◄──────────────── ntfy.sh (tópico de estado)  ◄──/api/publicar── palco
 celular / palco ──/api/busca──► API do YouTube (resposta guardada 7 dias no cache da Vercel)
                                 └─ sem cota ou sem chave: busca gratuita do próprio site do YouTube
+celular ──/api/previa──► LRCLIB (letra) + Deezer (trecho de 30 s)   (letra guardada 1 dia no cache da Vercel)
 ```
 
 - Cada sala tem um código longo e aleatório. O QR code leva um **convite assinado** que vale 7 dias. O palco renova o convite sozinho, e ⚙ → "Nova sala" troca o código (os links antigos param de funcionar).
@@ -131,6 +132,7 @@ Quando chega a vez de alguém, a TV mostra **"Próximo cantor"** com contagem de
 
 - **Busca no YouTube:** a cota grátis da API é de 10.000 unidades por dia. Cada busca nova gasta cerca de 101, ou seja, umas **95 buscas novas por dia**. A mesma busca repetida em até 7 dias sai do cache e não gasta cota. Passar da cota **não gera cobrança**.
 - **Quando a cota acaba** (ou se a chave não foi configurada), a busca passa sozinha para a **busca gratuita**: a mesma que o site do YouTube faz, sem chave e sem limite fixo. Depois de esgotar a cota, a API só é tentada de novo uma hora depois. A cota zera à meia-noite do Pacífico (5h em Brasília). Essa busca gratuita não é um serviço oficial: o YouTube pode mudá-la ou limitar os servidores da Vercel sem aviso. Ela também não informa se o vídeo pode tocar fora do YouTube (o palco pula os que não podem).
+- **Prévia no celular:** a letra vem do [LRCLIB](https://lrclib.net) e o trecho de 30 s do Deezer, ambos grátis e sem chave. O título do YouTube é limpo ("(Clipe Oficial) [HD]", "Karaokê"…) e a letra escolhida é a de nome parecido e duração mais próxima; às vezes vem a letra de outra versão, ou nenhuma ("Não achei a letra desta música"). O endereço do trecho do Deezer vence em uns 15 minutos, por isso é pedido só quando a pessoa toca em "Ouvir" (`/api/previa?som=…`, cache de 5 min). Se um dos dois serviços sair do ar, a prévia aparece sem letra ou sem o botão de ouvir; a fila continua normal.
 - **ntfy.sh:** mensagens de até 4 KB, guardadas por 12 horas, com limite de envios por endereço de internet. Todos os envios saem dos servidores da Vercel. Se o ntfy.sh limitar ou bloquear esses endereços, a fila para de sincronizar. Isso **não pôde ser testado antes do deploy**. Se acontecer, dá para apontar para outro servidor ntfy: `NTFY_URL` na Vercel e `NTFY` em `public/js/comum.js`, mais o `connect-src` em `vercel.json`.
 - **Vídeos:** tocam com os anúncios do YouTube. Alguns canais não deixam o vídeo tocar fora do YouTube; o palco pula esses.
 - **Tom:** só no Chrome ou Edge do computador; em outros navegadores, o vídeo toca no tom original. O som sai uns 45 milésimos de segundo depois da imagem por causa do processamento (feito num AudioWorklet, separado da tela, para não falhar quando o palco está ocupado). A pergunta de compartilhar volta toda vez que o palco é recarregado. A imagem passa pela captura, então pode ficar um pouco menos nítida que o vídeo direto.
@@ -142,7 +144,7 @@ Quando chega a vez de alguém, a TV mostra **"Próximo cantor"** com contagem de
 
 - A senha nunca é guardada: só o hash scrypt, numa variável da Vercel. Um login errado leva cerca de 1 segundo e a mensagem não diz se o erro foi no email ou na senha.
 - A sessão do admin é um cookie `HttpOnly`, `Secure` e `SameSite=Strict`, assinado com o `SEGREDO`, que vale 30 dias. As funções só aceitam POST em JSON vindo do próprio site.
-- O site não pode ser embutido em outros sites e tem uma política de conteúdo restrita (sem scripts de fora, só os do YouTube).
+- O site não pode ser embutido em outros sites e tem uma política de conteúdo restrita (sem scripts de fora, só os do YouTube). O único som de fora permitido é o trecho de 30 s do Deezer (`media-src https://*.dzcdn.net` em `vercel.json`); `/api/previa` só devolve endereços `https://…dzcdn.net`.
 - **O que passa pelo ntfy.sh:** os nomes que as pessoas digitam e os títulos das músicas da sala, guardados lá por até 12 horas. Quem tem o QR code consegue ler a fila. Para uma festa entre amigos isso é aceitável, mas não use nomes completos ou dados sensíveis.
 - **Mensagens assinadas:** qualquer um que saiba o nome da sala consegue mandar mensagens direto ao ntfy, fora do site. Por isso toda mensagem que passa por `/api/publicar` sai assinada (ECDSA P-256, com uma chave derivada do `SEGREDO`; a chave pública está em `/api/chave`). O palco e os celulares ignoram o que não tem assinatura válida, e o palco não aceita a mesma mensagem duas vezes.
 - **Cada celular só mexe no que é dele** (tirar o próprio pedido, controlar a própria vez). O celular guarda um código secreto; no ntfy aparece só uma versão embaralhada dele, que não serve para se passar pelo celular.
