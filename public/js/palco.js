@@ -1,7 +1,7 @@
 // Palco (TV). Guarda a fila no próprio navegador, recebe os pedidos dos celulares pelo ntfy e publica o estado.
 // O vídeo toca no player oficial do YouTube: direto no palco (tom original) ou na "janela do som", que o palco
 // captura para mudar o tom sem instalar nada (veja tom.js).
-import { $, $$, api, aleatorio, desenharQR, esc, gravarJSON, lerJSON, mmss, ouvir, publicar, toast, topicoEstado, topicoPedidos, ultima } from "/js/comum.js";
+import { $, $$, api, aleatorio, aplicarTema, desenharQR, esc, gravarJSON, lerJSON, logoVivo, mmss, ouvir, publicar, toast, topicoEstado, topicoPedidos, ultima } from "/js/comum.js";
 import { abrirJanela, temSuporte, usarCaptura } from "/js/tom.js";
 
 const MAX_FILA = 100, MAX_POR_PESSOA = 3, SEGUNDOS_CHAMADA = 8;
@@ -25,11 +25,12 @@ const st = {
   ultimoPedido: salvo.ultimoPedido || null,
   tons: salvo.tons || {},
   qr: salvo.qr || "nenhum",
+  tema: salvo.tema || "noite",
   volume: salvo.volume ?? 100,
 };
 function guardar() {
   gravarJSON(CHAVE, { sala: st.sala, convite: st.convite, exp: st.exp, fila: st.fila, agora: st.agora,
-    vistos: st.vistos.slice(-300), ultimoPedido: st.ultimoPedido, tons: st.tons, qr: st.qr, volume: st.volume });
+    vistos: st.vistos.slice(-300), ultimoPedido: st.ultimoPedido, tons: st.tons, qr: st.qr, tema: st.tema, volume: st.volume });
 }
 
 let ligado = false, player = null, playerPronto = null, chamando = null, contagemTimer = null;
@@ -208,7 +209,7 @@ function publicarEstado(ja = false) {
       prox: chamando?.uid || null,
       // i/o/k (vídeo, dono embaralhado, tom): para outro computador herdar a fila se trocar de TV
       fila: st.fila.map((x) => ({ u: x.uid, n: x.nome, t: x.video.titulo.slice(0, 70), d: x.video.dur, i: x.video.id, o: x.dono, k: x.tom })),
-      total: st.fila.length, recusados: st.recusados };
+      total: st.fila.length, recusados: st.recusados, tema: st.tema };
     // o ntfy aceita até 4 KB, e a assinatura e as aspas escapadas ocupam uma parte
     while (JSON.stringify(est).length > 3000 && est.fila.length) est.fila.pop();
     try { await publicar("e", est, { sala: st.sala, palco: P }); }
@@ -298,6 +299,7 @@ async function nerdPronto() {
 }
 
 function aoEstadoYT(s) {
+  document.body.classList.toggle("cantando", s === 1); // o mascote canta só com a música tocando
   if (s === 2) mostrarBarra();
   if (s === 0) terminar();
 }
@@ -426,6 +428,11 @@ function desenhar() {
   q.className = `qr-canto ${st.qr}`;
   q.classList.toggle("escondido", !tocando || st.qr === "nenhum");
   if (tocando && st.qr !== "nenhum" && !q.childElementCount) desenharQR(q, linkConvite());
+  const m = $("#mascote-canto");
+  m.className = `mascote-canto ${st.qr}`;
+  m.classList.toggle("escondido", !tocando || st.qr === "nenhum");
+  if (!tocando) document.body.classList.remove("cantando");
+  $$("#cfg-temas [data-tema]").forEach((b) => { const a = b.dataset.tema === st.tema; b.classList.toggle("ativo", a); b.setAttribute("aria-checked", a); });
   $$("#cfg-qr [data-qr]").forEach((b) => b.classList.toggle("btn-primario", b.dataset.qr === st.qr));
   // painel da fila
   $("#fila-cont").textContent = st.fila.length ? `(${st.fila.length})` : "";
@@ -596,6 +603,16 @@ $("#b-tela").addEventListener("click", telaCheia);
 $("#b-ajuda").addEventListener("click", () => $("#ajuda").classList.toggle("escondido"));
 $("#ajuda").addEventListener("click", () => $("#ajuda").classList.add("escondido"));
 $$("[data-fechar]").forEach((b) => b.addEventListener("click", () => b.closest(".lateral").classList.remove("aberta")));
+aplicarTema(st.tema);
+logoVivo();
+$("#cfg-temas").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-tema]");
+  if (!b) return;
+  st.tema = aplicarTema(b.dataset.tema, true);
+  guardar();
+  desenhar();
+  publicarEstado(); // os celulares da sala trocam junto
+});
 $("#cfg-qr").addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-qr]");
   if (!b) return;

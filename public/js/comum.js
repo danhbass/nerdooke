@@ -118,3 +118,43 @@ export function ouvir(topico, fn, { desde, aoMudarConexao } = {}) {
   conectar();
   return () => { parado = true; es?.close(); };
 }
+
+
+// ---------------------------------------------------------------- tema de cores e logo vivo
+export const TEMAS = ["noite", "tropical", "ambar"];
+export function aplicarTema(tema, suave = false) {
+  tema = TEMAS.includes(tema) ? tema : "noite";
+  const raiz = document.documentElement;
+  if (raiz.dataset.tema === tema) return tema;
+  if (suave && raiz.dataset.tema) { raiz.classList.add("trocando-tema"); setTimeout(() => raiz.classList.remove("trocando-tema"), 900); }
+  raiz.dataset.tema = tema;
+  try { localStorage.setItem("tema", tema); } catch { /* sem localStorage */ }
+  const cor = { noite: "#0e0f1a", tropical: "#071816", ambar: "#000000" }[tema];
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", cor);
+  return tema;
+}
+try { aplicarTema(localStorage.getItem("tema")); } catch { /* sem localStorage */ }
+
+// troca as imagens do logo por um SVG na cor do tema, com os olhos separados (para animar)
+export async function logoVivo() {
+  let txt;
+  try { txt = await (await fetch("/marca/logo-sem-fundo.svg")).text(); } catch { return; }
+  const doc = new DOMParser().parseFromString(txt, "image/svg+xml");
+  const svg = doc.documentElement;
+  if (svg.nodeName !== "svg") return;
+  svg.querySelectorAll('[fill="#ffcf3f"]').forEach((e) => { e.removeAttribute("fill"); e.style.fill = "var(--destaque)"; });
+  svg.querySelectorAll('[stroke="#ffcf3f"]').forEach((e) => { e.removeAttribute("stroke"); e.style.stroke = "var(--destaque)"; });
+  const NS = "http://www.w3.org/2000/svg";
+  const c = [...svg.querySelectorAll("circle")]; // por olho: branco, pupila, brilho, aro
+  for (let i = 0; i + 3 < c.length; i += 4) {
+    const olho = doc.createElementNS(NS, "g"); olho.setAttribute("class", "olho");
+    const pupila = doc.createElementNS(NS, "g"); pupila.setAttribute("class", "pupila");
+    c[i].before(olho); olho.append(c[i], pupila); pupila.append(c[i + 1], c[i + 2]);
+  }
+  svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "nerdookê");
+  document.querySelectorAll("img.logo[src$='logo-sem-fundo.svg']").forEach((img) => {
+    const novo = document.importNode(svg, true);
+    novo.setAttribute("class", "logo");
+    img.replaceWith(novo);
+  });
+}

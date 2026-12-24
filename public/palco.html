@@ -11,6 +11,7 @@
 <div id="video" class="escondido"><div id="video-alvo"></div><video id="tela" class="tela escondido" muted playsinline></video></div>
 
 <section id="espera" class="espera">
+  <div class="respiro" aria-hidden="true"></div>
   <div>
     <img class="logo" src="/marca/logo-sem-fundo.svg" alt="nerdookê">
     <h2>Leia o QR code e escolha sua música</h2>
@@ -98,6 +99,18 @@
 
 <div id="borda-barra" class="borda-barra" aria-hidden="true"></div>
 <div id="qr-canto" class="qr-canto escondido" aria-hidden="true"></div>
+<div id="mascote-canto" class="mascote-canto escondido" aria-hidden="true"><svg viewBox="0 0 150 120">
+  <g class="m-corpo">
+    <g class="m-olho"><circle cx="40" cy="42" r="23.3" fill="#fff"/><g class="m-pupila"><circle cx="46.5" cy="39.2" r="9.8" fill="#14152a"/><circle cx="49.9" cy="35.5" r="2.7" fill="#fff"/></g></g>
+    <circle cx="40" cy="42" r="23.3" fill="none" class="m-aro" stroke-width="11.5"/>
+    <g class="m-olho"><circle cx="105" cy="42" r="23.3" fill="#fff"/><g class="m-pupila"><circle cx="111.5" cy="39.2" r="9.8" fill="#14152a"/><circle cx="115" cy="35.5" r="2.7" fill="#fff"/></g></g>
+    <circle cx="105" cy="42" r="23.3" fill="none" class="m-aro" stroke-width="11.5"/>
+    <path d="M65.6 36.8 Q72.5 24 79.5 36.8" fill="none" class="m-aro" stroke-width="9.2" stroke-linecap="round"/>
+  </g>
+  <g class="m-mic"><rect x="113" y="86" width="9" height="30" rx="4" fill="#2b2e47" stroke="#8a90ad" stroke-width="1.5"/>
+    <circle cx="117.5" cy="80" r="11" fill="#cfd3e6" stroke="#8a90ad" stroke-width="2"/>
+    <path d="M109 77h17M108 82h19M111 72.5h13M111 87h13" stroke="#8a90ad" stroke-width="1.4"/></g>
+</svg></div>
 <div id="faixa" class="faixa-cantor escondido"></div>
 
 <nav id="barra" class="barra sumida" aria-label="Controles do palco">
@@ -150,6 +163,15 @@
     <button id="cfg-copiar" class="btn btn-pequeno">📋 Copiar o link</button>
     <button id="cfg-nova" class="btn btn-pequeno so-admin">🔄 Nova sala</button>
     <p class="apagado so-admin" style="margin:6px 0 0"><small>Nova sala: o QR code muda, os links antigos param de funcionar e a fila é zerada.</small></p>
+  </div>
+  <div class="cartao">
+    <b>🎨 Tema</b>
+    <div class="temas" id="cfg-temas" role="radiogroup" aria-label="Tema de cores">
+      <button type="button" role="radio" data-tema="noite"><span class="tema-amostra" style="background:#0e0f1a"><i style="background:#ffcf3f"></i><i style="background:#4fd1a5"></i></span>Noite amarela</button>
+      <button type="button" role="radio" data-tema="tropical"><span class="tema-amostra" style="background:#071816"><i style="background:#3ee6b5"></i><i style="background:#ffd166"></i></span>Tropical</button>
+      <button type="button" role="radio" data-tema="ambar"><span class="tema-amostra" style="background:#000"><i style="background:#ffa21f"></i><i style="background:#7ce38b"></i></span>Laranja âmbar</button>
+    </div>
+    <p class="apagado" style="margin:6px 0 0"><small>Vale para esta TV e para os celulares da sala.</small></p>
   </div>
   <div class="cartao">
     <b>QR code durante a música</b>

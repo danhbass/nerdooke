@@ -72,6 +72,15 @@ Se a janelinha for fechada ou o compartilhamento parar, a música continua diret
 
 **Navegadores:** o tom só muda no **Chrome** ou no **Edge** do computador (e em outros baseados no Chromium, como Brave e Opera), porque só eles compartilham o som de uma aba. No Firefox, no Safari e em navegadores de TV ou de celular, a tela avisa e o palco toca no tom original.
 
+## Tema de cores e mascote
+
+No palco, **⚙ → 🎨 Tema** escolhe entre **Noite amarela**, **Tropical** e **Laranja âmbar**. A troca é suave, fica
+guardada no computador do palco e chega sozinha aos celulares da sala. O logo segue a cor do tema e, na tela de
+espera, os olhos olham em volta e piscam, com um fundo que "respira" devagar.
+
+Durante a música, se o QR code estiver num canto, o mascote (os óculos do nerdookê com um microfone) aparece junto:
+acima do QR quando ele está embaixo e abaixo quando está em cima. Ele só se mexe com a música tocando.
+
 ## Palco para outra pessoa
 
 Alguém pediu um palco? No seu palco, em ⚙ → **🎁 Palco para outra pessoa**:

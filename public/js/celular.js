@@ -1,5 +1,6 @@
 // Celular: entra na sala pelo convite do QR code, procura no YouTube, põe na fila e vira controle na sua vez.
-import { $, $$, aleatorio, api, esc, gravarJSON, lerJSON, mmss, ouvir, publicar, toast, topicoEstado, ultima } from "/js/comum.js";
+import { $, $$, aleatorio, aplicarTema, api, esc, gravarJSON, lerJSON, logoVivo, mmss, ouvir, publicar, toast, topicoEstado, ultima } from "/js/comum.js";
+logoVivo();
 
 // ---------------------------------------------------------------- convite (vem no QR code, depois do #)
 let doLink = "";
@@ -33,6 +34,7 @@ function receberEstado(e) {
   if (!e || e.v !== 1 || typeof e.ts !== "number" || e.ts > Date.now() + 120000) return; // relógio do futuro: descarta
   if (estado && e.ts < estado.ts) return;
   estado = e;
+  if (e.tema) aplicarTema(e.tema, true);
   const naFila = new Set([...(e.fila || []).map((x) => x.u), e.agora?.u]);
   for (const [u, t] of aguardando) {
     const recusa = (e.recusados || []).find((r) => r.u === u);
