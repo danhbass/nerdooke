@@ -89,6 +89,21 @@ O que a pessoa pode fazer: tocar, mexer na fila, pedir pela TV, mudar o tom e o 
 
 Para trocar a senha, gere um hash novo e troque `ADMIN_SENHA_HASH` na Vercel. Se trocar o `SEGREDO`, todo mundo sai, incluindo o admin, e os QR codes e os palcos emprestados param de valer.
 
+## Histórico e estatísticas (Upstash, opcional)
+
+No palco do admin, ⚙ → **📊 Histórico e estatísticas** mostra:
+- os palcos criados (os seus e os emprestados), quando cada um foi criado, até quando vale e se está **🟢 ligado agora** (o palco avisa a cada minuto enquanto está aberto);
+- quantas músicas cada palco tocou, as mais tocadas dele e a lista completa (as últimas 500), com dia e hora;
+- as mais tocadas em todos os palcos.
+
+Para isso o nerdookê precisa de um lugar para guardar os dados: o **Upstash Redis**, grátis (até 500 mil comandos por mês, bem mais que uma festa usa). Sem ele, o resto funciona igual e a tela só explica como ligar.
+
+1. Na Vercel, abra o projeto **nerdooke** → **Storage** → **Create Database** → **Upstash for Redis** (plano Free).
+2. Escolha a região mais perto (ex.: São Paulo, se houver) e ligue ao projeto **nerdooke**. A Vercel cria sozinha as variáveis `KV_REST_API_URL` e `KV_REST_API_TOKEN` (ou `UPSTASH_REDIS_REST_URL` e `UPSTASH_REDIS_REST_TOKEN`; as duas formas servem).
+3. Faça um novo deploy (Deployments → ⋯ → Redeploy).
+
+O que fica guardado: nome e datas de cada palco, e o ID e o título de cada vídeo tocado. Não guarda nomes de quem cantou nem nada dos celulares. Tudo some sozinho depois de 400 dias sem uso. Palcos emprestados criados antes de ligar o Upstash aparecem quando forem abertos.
+
 ## Testar no próprio computador
 
 ```bash
@@ -120,6 +135,7 @@ Quando chega a vez de alguém, a TV mostra **"Próximo cantor"** com contagem de
 - **Vídeos:** tocam com os anúncios do YouTube. Alguns canais não deixam o vídeo tocar fora do YouTube; o palco pula esses.
 - **Tom:** só no Chrome ou Edge do computador; em outros navegadores, o vídeo toca no tom original. O som sai uns 45 milésimos de segundo depois da imagem por causa do processamento (feito num AudioWorklet, separado da tela, para não falhar quando o palco está ocupado). A pergunta de compartilhar volta toda vez que o palco é recarregado. A imagem passa pela captura, então pode ficar um pouco menos nítida que o vídeo direto.
 - **Regras do YouTube:** os termos para desenvolvedores não permitem que um site modifique o som dos vídeos. Mudar o tom é para uso em casa e por sua conta; para uso público ou comercial, não use.
+- **Upstash (histórico):** plano grátis com 500 mil comandos por mês e 256 MB. Cada palco aberto gasta uns 3 comandos por minuto e cada música uns 13; uma festa de 5 horas com 80 músicas fica perto de 2 mil.
 - **Fila:** até 100 músicas, e até 3 esperando por celular. A fila fica no navegador do palco: se ele for limpo ou trocado, a fila recomeça.
 
 ## Segurança e privacidade

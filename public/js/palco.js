@@ -244,8 +244,19 @@ function cancelarChamada() {
   $("#chamada").classList.add("escondido");
 }
 
+// histórico (Upstash): o palco avisa que está ligado e cada música que começa. Falhar aqui não atrapalha o palco.
+const registro = (acao, extra = {}) => api("/api/registro", { corpo: { acao, sala: st.sala, ...extra }, palco: P }).catch(() => {});
+let vivoTimer = null;
+function avisarVivo() {
+  clearInterval(vivoTimer);
+  const vai = () => { if (ligado && dono && st.sala) registro("vivo"); };
+  vai();
+  vivoTimer = setInterval(vai, 60e3);
+}
+
 function comecar(item) {
   cancelarChamada();
+  registro("tocou", { id: item.video.id, titulo: item.video.titulo });
   st.fila = st.fila.filter((x) => x.uid !== item.uid);
   st.agora = { ...item, inicio: Date.now() };
   if (item.tom === null || item.tom === undefined) st.agora.tom = st.tons[item.video.id] ?? 0;
@@ -498,6 +509,7 @@ async function ligarPalco() {
   await herdarFila();
   conectar();
   publicarEstado(true);
+  avisarVivo();
   if (!usaJanela()) carregarApiYT();
   if (st.agora) tocarVideo(st.agora.video.id, Math.max(0, (st.agora.pos || 0) - 2)); // voltou no meio de uma música
   else verificarFila();
@@ -642,6 +654,55 @@ $("#emp-lista").addEventListener("click", (ev) => {
   const li = ev.target.closest("[data-e]");
   if (li) mostrarLinkCriado(emprestados()[Number(li.dataset.e)]);
 });
+
+// ---------------------------------------------------------------- histórico e estatísticas (só admin)
+const quando = (ms) => ms ? new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
+function situacaoPalco(p) {
+  if (p.aoVivo) return `<span class="est-selo vivo">🟢 ligado agora</span>`;
+  if (p.vencido) return `<span class="est-selo">vencido</span>`;
+  if (!p.aberto) return `<span class="est-selo">ainda não aberto</span>`;
+  return `<span class="est-selo">parado · visto ${esc(quando(p.visto))}</span>`;
+}
+async function abrirEstatisticas() {
+  $("#estat").classList.remove("escondido");
+  const c = $("#est-corpo");
+  c.innerHTML = `<p class="apagado">Carregando…</p>`;
+  let d;
+  try { d = await api("/api/estatisticas"); } catch (e) { c.innerHTML = `<p>${esc(e.message)}</p>`; return; }
+  if (!d.ativo) {
+    c.innerHTML = `<p>O histórico ainda não está ligado. Falta conectar o <b>Upstash Redis</b> (grátis) ao projeto na Vercel:
+      <b>Storage → Create Database → Upstash for Redis</b>, ligue ao projeto <b>nerdooke</b> e faça um novo deploy.
+      Veja o passo a passo no LEIAME.</p>`;
+    return;
+  }
+  const vivos = d.palcos.filter((p) => p.aoVivo).length;
+  const tocadas = d.palcos.reduce((s, p) => s + p.musicas, 0);
+  c.innerHTML = `<div class="est-numeros"><div><b>${d.palcos.length}</b><small>palcos</small></div>
+      <div><b>${vivos}</b><small>ligados agora</small></div><div><b>${tocadas}</b><small>músicas tocadas</small></div>
+      <div><b>${d.diferentes}</b><small>músicas diferentes</small></div></div>
+    <h3>Palcos</h3>
+    <ul class="est-palcos">${d.palcos.map((p) => `<li><details data-sala="${esc(p.sala)}"><summary>
+        <b>${esc(p.nome || "(sem nome)")}</b> <small class="apagado">${p.tipo === "admin" ? "seu palco" : "emprestado"} · criado ${esc(quando(p.criado))}${p.exp ? ` · vale até ${esc(quando(p.exp))}` : ""}</small>
+        ${situacaoPalco(p)} <span class="est-selo">${p.musicas} música${p.musicas === 1 ? "" : "s"}</span></summary>
+        ${p.top.length ? `<p class="apagado" style="margin:6px 0">Mais tocadas: ${p.top.map((m) => `${esc(m.t)} (${m.n})`).join(" · ")}</p>` : ""}
+        <ol class="est-tocadas"><li class="apagado">Carregando…</li></ol></details></li>`).join("") || `<li class="apagado">Nenhum palco ainda.</li>`}</ul>
+    <h3>Mais tocadas em todos os palcos</h3>
+    <ol class="est-top">${d.top.map((m) => `<li>${esc(m.t)} <small class="apagado">${m.n}×</small></li>`).join("") || `<li class="apagado">Nenhuma ainda.</li>`}</ol>`;
+}
+$("#est-abrir").addEventListener("click", abrirEstatisticas);
+$("#est-atualizar").addEventListener("click", abrirEstatisticas);
+$("#est-fechar").addEventListener("click", () => $("#estat").classList.add("escondido"));
+$("#est-corpo").addEventListener("toggle", async (ev) => { // abriu um palco: carrega as músicas que ele tocou
+  const det = ev.target;
+  if (!det.open || det.dataset.carregado) return;
+  det.dataset.carregado = "1";
+  const ol = det.querySelector(".est-tocadas");
+  try {
+    const { tocadas } = await api(`/api/estatisticas?sala=${encodeURIComponent(det.dataset.sala)}`);
+    ol.innerHTML = tocadas.map((x) => `<li>${esc(x.t)} <small class="apagado">${esc(quando(x.q))}</small></li>`).join("")
+      || `<li class="apagado">Nenhuma música tocada ainda.</li>`;
+  } catch (e) { ol.innerHTML = `<li>${esc(e.message)}</li>`; }
+}, true);
 
 $("#cfg-sair").addEventListener("click", async () => {
   await api("/api/sair", { corpo: {} }).catch(() => {});

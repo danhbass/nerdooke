@@ -189,6 +189,11 @@
     <p class="apagado" style="margin:10px 0 4px"><small>Links criados neste navegador:</small></p>
     <ul id="emp-lista" class="lista"></ul>
   </div>
+  <div class="cartao so-admin">
+    <b>📊 Histórico e estatísticas</b>
+    <p class="apagado" style="margin:6px 0">Palcos criados, quais estão ligados agora e as músicas que cada um tocou.</p>
+    <button id="est-abrir" class="btn btn-pequeno">📊 Abrir</button>
+  </div>
   <button id="cfg-sair" class="btn so-admin">🚪 Sair (admin)</button>
 </aside>
 
@@ -205,6 +210,15 @@
       <div><span><kbd>F</kbd></span><span>tela cheia</span></div>
       <div><span><kbd>?</kbd> / <kbd>Esc</kbd></span><span>mostrar / fechar esta ajuda</span></div>
     </div>
+  </div>
+</section>
+
+<section id="estat" class="ajuda escondido" role="dialog" aria-label="Histórico e estatísticas">
+  <div class="cartao estat-cartao">
+    <div class="estat-topo"><h2 style="margin:0">📊 Histórico e estatísticas</h2>
+      <span><button id="est-atualizar" class="btn btn-pequeno">⟳ Atualizar</button>
+      <button id="est-fechar" class="btn btn-pequeno" aria-label="Fechar">✕</button></span></div>
+    <div id="est-corpo"><p class="apagado">Carregando…</p></div>
   </div>
 </section>
 
