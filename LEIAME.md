@@ -106,6 +106,7 @@ As músicas vêm do Google Drive, e a fila e as configurações ficam no Upstash
 
 - **Chaves na Vercel:** as do compacto (`SEGREDO`, `ADMIN_SENHA_HASH`, Upstash, `YOUTUBE_API_KEY`) e `DRIVE_CHAVES`, com o conteúdo
   de `~/.config/nerdooke/drive.json`. Ao autorizar o Drive de novo, troque a `DRIVE_CHAVES` e refaça o deploy.
+- **Conferir:** `/api/saude` responde se o Drive e o banco estão funcionando (`true`) ou não (`false`).
 - **Músicas:** no nerdooke_completo, Admin → Catálogo → **☁ Enviar ao site** (ou `python3 drive.py sincronizar`).
 - **Telas:** `public/static/`, `public/index.html`, `public/celular.html` e `api/_sugestoes.js` são copiados do nerdooke_completo pelo
   `python3 publicar-site.py` de lá. Não mude esses arquivos aqui: a próxima cópia apaga a mudança.

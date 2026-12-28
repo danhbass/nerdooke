@@ -309,6 +309,10 @@ export default rota(async (req, res) => {
   const r = (u.searchParams.get("rota") || u.pathname.replace(/^\/(api|static)\//, "")).replace(/^\/+|\/+$/g, "");
   const admin = ehAdmin(req);
   if (r === "admin/eu") return get(req, res, r, u.searchParams, admin);
+  if (r === "saude") { // aberto a todos: só diz se as ligações funcionam (para conferir depois de trocar uma chave)
+    const ok = (p) => p.then(Boolean, (e) => { console.error("saude:", e.message); return false; });
+    return json(res, 200, { drive: temDrive() && await ok(marca("catalogo.json")), banco: temRegistro() && await ok(lerEstado()) });
+  }
   if (!admin && conviteValido(req.headers["x-convite"]) !== SALA()) throw new Erro(401, "Leia o QR code da TV de novo: este convite não vale mais.");
   if (!temDrive()) throw new Erro(503, "Falta a chave DRIVE_CHAVES nas variáveis da Vercel.");
   if (!temRegistro()) throw new Erro(503, "Falta ligar o Upstash ao projeto na Vercel.");
