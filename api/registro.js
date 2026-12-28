@@ -2,7 +2,7 @@
 // O palco avisa que está ligado (a cada minuto) e cada música que começa. Vale para o palco emprestado
 // (cabeçalho X-Palco, a sala vem do token) ou para o admin (sala no corpo). Sem Upstash, só responde ok.
 import { Erro, corpo, ehAdmin, json, palcoValido, postSeguro, rota } from "./_comum.js";
-import { palcoVivo, registrarMusica, registrarPalco, temRegistro } from "./_registro.js";
+import { finalizada, palcoVivo, registrarMusica, registrarPalco, temRegistro } from "./_registro.js";
 
 export default rota(async (req, res) => {
   postSeguro(req);
@@ -12,6 +12,7 @@ export default rota(async (req, res) => {
   if (!sala && ehAdmin(req) && /^[A-Za-z0-9_-]{20}$/.test(d.sala || "")) sala = d.sala;
   if (!sala) throw new Erro(401, "palco inválido ou vencido");
   if (!temRegistro()) return json(res, 200, { ok: true, guardado: false });
+  if (await finalizada(sala)) throw new Erro(401, "Este palco foi finalizado.");
   if (d.acao === "vivo") {
     if (p) await registrarPalco(sala, { nome: p.nome, tipo: "emprestado", exp: p.exp }); // palcos criados antes do registro
     else await registrarPalco(sala, { nome: "Palco do admin", tipo: "admin", exp: "" });

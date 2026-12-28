@@ -9,8 +9,8 @@
 import crypto from "node:crypto";
 import zlib from "node:zlib";
 import { DIAS_PALCO, Erro, convite, conviteValido, cookieSessao, corpo, criarSessao, EMAIL_ADMIN, ehAdmin, fimSessao, json, lerCookie, linkPalco, novaSala, palcoValido, postSeguro, rota, tokenPalco } from "./_comum.js";
-import { arquivo, dados, faixa, lerJSON, marca, pedaco, temDrive, texto } from "./_drive.js";
-import { palcoVivo, redis, registrarMusica, registrarPalco, temRegistro } from "./_registro.js";
+import { arquivo, dados, faixa, lerJSON, marca, pedaco, temDrive, texto, venceEm } from "./_drive.js";
+import { apagarHistorico, finalizarCompacto, palcoVivo, redis, registrarMusica, registrarPalco, temRegistro } from "./_registro.js";
 import { buscarApi, buscarGratis } from "./busca.js";
 import SUGESTOES from "./_sugestoes.js";
 
@@ -20,6 +20,7 @@ const PADRAO = { nota_ativa: true, tamanho_letra: 100, atraso_som: 0, voz_guia: 
 const ler = (t, vazio) => { try { return JSON.parse(t) ?? vazio; } catch { return vazio; } };
 const numero = (v, min, max) => { const n = Math.round(Number(v)); if (!Number.isFinite(n)) throw new Erro(400, "número inválido"); return Math.max(min, Math.min(max, n)); };
 const limpo = (t, n) => (typeof t === "string" ? t.replace(/\s+/g, " ").trim().slice(0, n) : "");
+const ehSala = (s) => typeof s === "string" && /^[A-Za-z0-9_-]{20}$/.test(s);
 const ehVideo = (id) => /^[A-Za-z0-9_-]{11}$/.test(id || "");
 
 // ---------------------------------------------------------------- salas
@@ -397,12 +398,22 @@ async function post(req, res, r, cx) {
     salasLidas = null;
     const { por } = await lerSalas(), meus = [...por.values()].filter((x) => x.meu);
     const fim = d.todos === true ? meus : [por.get(String(d.sala || ""))].filter(Boolean);
+    if (!fim.length && ehSala(d.sala)) { // está só no histórico: é do compacto
+      await finalizarCompacto(d.sala);
+      await registrarPalco(d.sala, { nome: "", tipo: "admin", exp: Date.now() - 1 }); // nome e tipo guardados antes não mudam
+      return json(res, 200, { ok: true });
+    }
     if (!fim.length) throw new Erro(404, "Este palco já venceu ou foi finalizado.");
     const zera = meus.length && meus.every((x) => fim.includes(x)); // acabou o último do admin: a fila dele também
     await redis([...fim.flatMap((p) => [["HDEL", "nd:palcos", p.sala], ...(p.meu ? [] : POR_SALA.map((n) => ["DEL", chaveDe(p.sala, n)]))]),
       ...(zera ? [["DEL", "nd:fila"], ["DEL", "nd:vez"]] : [])]);
     await Promise.all(fim.map((p) => registrarPalco(p.sala, { nome: p.nome, tipo: p.meu ? "admin" : "emprestado", exp: Date.now() - 1 })));
     salasLidas = null;
+    return json(res, 200, { ok: true });
+  }
+  if (cx.dono && r === "historico/apagar") {
+    if (d.todos !== true && !ehSala(d.sala)) throw new Erro(400, "sala inválida");
+    await apagarHistorico(d.todos === true ? null : d.sala);
     return json(res, 200, { ok: true });
   }
   if (cx.dono && r === "emprestados") {
@@ -427,7 +438,7 @@ export default rota(async (req, res) => {
   }
   if (r === "saude") { // aberto a todos: só diz se as ligações funcionam (para conferir depois de trocar uma chave)
     const ok = (p) => p.then(Boolean, (e) => { console.error("saude:", e.message); return false; });
-    return json(res, 200, { drive: temDrive() && await ok(marca("catalogo.json")), banco: temRegistro() && await ok(lerSalas()) });
+    return json(res, 200, { drive: temDrive() && await ok(marca("catalogo.json")), banco: temRegistro() && await ok(lerSalas()), drive_vence: venceEm() });
   }
   if (!temRegistro()) throw new Erro(503, "Falta ligar o Upstash ao projeto na Vercel.");
   const cx = await quemPede(req, r);

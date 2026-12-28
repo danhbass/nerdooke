@@ -997,3 +997,4 @@ body.modo-palco .qr-canto[data-canto^="sup"] .mascote { order: 1; }
 .palcos-lista .artista { white-space: normal; }
 #emp-whats { color: inherit; text-decoration: none; }
 .palco-vencido .btn { margin-top: 8px; cursor: pointer; }
+.hist-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }

@@ -2996,7 +2996,9 @@ $("#sala-nova").addEventListener("click", () => {
 function mostrarHistorico(d) {
   const situacao = (p) => (p.aoVivo ? "🟢 ligado agora" : p.vencido ? "encerrado" : !p.aberto ? "ainda não aberto" : `visto ${quandoFoi(p.visto)}`);
   $("#hist-corpo").innerHTML = d.palcos.map((p) => `<details class="hist-palco" data-sala="${esc(p.sala)}"><summary><b>${esc(p.tipo === "admin" ? "Seu palco" : p.nome || "(sem nome)")}</b>
-    <small>criado ${quandoFoi(p.criado)} · ${situacao(p)} · ${p.musicas} música${p.musicas === 1 ? "" : "s"}</small></summary><ol><li>Carregando…</li></ol></details>`).join("") || "Nenhum palco ainda.";
+    <small>criado ${quandoFoi(p.criado)} · ${situacao(p)} · ${p.musicas} música${p.musicas === 1 ? "" : "s"}</small></summary>
+    <p class="hist-acoes">${p.vencido ? "" : `<button class="btn btn-pequeno" data-fim="${esc(p.sala)}">⏹ Finalizar este palco</button>`}<button class="btn btn-pequeno" data-apagar="${esc(p.sala)}">🗑 Excluir do histórico</button></p><ol><li>Carregando…</li></ol></details>`).join("") || "Nenhum palco ainda.";
+  $("#hist-limpar").classList.toggle("escondido", !d.palcos.length);
 }
 $("#hist-corpo").addEventListener("toggle", async (ev) => { // abriu um palco: busca o que ele tocou
   const det = ev.target;
@@ -3007,6 +3009,18 @@ $("#hist-corpo").addEventListener("toggle", async (ev) => { // abriu um palco: b
     det.querySelector("ol").innerHTML = tocadas.map((x) => `<li>${esc(x.t)} <small>${quandoFoi(x.q)}</small></li>`).join("") || "<li>Nenhuma música ainda.</li>";
   } catch (e) { det.dataset.lido = ""; det.querySelector("ol").textContent = e.message; }
 }, true);
+$("#hist-corpo").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button");
+  if (b?.dataset.fim && confirm("Finalizar este palco? O link e o QR code dele param de funcionar. Uma música que já esteja tocando vai até o fim.")) await finalizar({ sala: b.dataset.fim }, "Palco finalizado");
+  if (b?.dataset.apagar && confirm("Excluir este palco do histórico? A lista de músicas dele não volta. Se ele estiver aberto, continua funcionando.")) await apagarHist({ sala: b.dataset.apagar }, "Excluído do histórico");
+});
+async function apagarHist(corpo, msg) {
+  try { await api("/api/historico/apagar", { corpo }); toast(msg); } catch (e) { toast(e.message, 5000); }
+  await carregarSalas();
+}
+$("#hist-limpar").addEventListener("click", () => {
+  if (confirm("Limpar o histórico de todos os palcos? Não dá para desfazer. Os palcos abertos continuam funcionando, e a lista Mais cantadas não muda.")) apagarHist({ todos: true }, "Histórico limpo");
+});
 $("#hist-atualizar").addEventListener("click", carregarSalas);
 
 async function carregarAdmin() {
@@ -3904,6 +3918,11 @@ $("#site-forcar").addEventListener("click", () => confirm("Tirar do site todas a
 if (!MODO_PALCO && !WEB) repetir(verEnvio, 2000);
 
 // ================================================================ início
+if (WEB && !MODO_PALCO && location.hash !== "#admin") mostrarTela("tela-palco"); // no site, entra direto no controle do palco
+if (WEB && !MODO_PALCO && sessionStorage.getItem("palcoBloqueado")) {
+  sessionStorage.removeItem("palcoBloqueado");
+  toast("O navegador bloqueou a janela do palco. Clique em 🖥 Abrir palco. Para ela abrir sozinha ao entrar, permita pop-ups deste site.", 12000);
+}
 verAcesso().then(() => { if (!MODO_PALCO && location.hash === "#admin") mostrarTela("tela-admin"); });
 carregarSugestoes();
 carregarTudo().catch((e) => toast("Servidor fora do ar? " + e.message, 8000));

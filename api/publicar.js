@@ -3,6 +3,7 @@
 //  - canal "p" (pedidos para a TV): precisa do convite da sala (cabeçalho X-Convite) ou da sessão do admin.
 //  - canal "e" (estado da sala, que os celulares leem): só a TV (admin, ou o palco emprestado daquela sala).
 import { Erro, conviteValido, corpo, ehAdmin, envelope, idDono, json, palcoValido, postSeguro, rota } from "./_comum.js";
+import { finalizada } from "./_registro.js";
 
 const NTFY = (process.env.NTFY_URL || "https://ntfy.sh").replace(/\/$/, "");
 
@@ -14,6 +15,7 @@ export default rota(async (req, res) => {
   let sala = conviteValido(req.headers["x-convite"]) || palco?.sala || null;
   if (admin && !sala && /^[A-Za-z0-9_-]{20}$/.test(d.sala || "")) sala = d.sala;
   if (!sala) throw new Erro(401, "Convite da sala inválido ou vencido. Leia o QR code da TV de novo.");
+  if (await finalizada(sala)) throw new Erro(401, "Este palco foi finalizado.");
   if (d.canal !== "p" && d.canal !== "e") throw new Erro(400, "canal inválido");
   if (d.canal === "e" && !admin && palco?.sala !== sala) throw new Erro(403, "só a TV publica o estado da sala");
   if (!d.msg || typeof d.msg !== "object" || Array.isArray(d.msg)) throw new Erro(400, "mensagem inválida");

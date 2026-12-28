@@ -7,6 +7,8 @@ const PEDACO = 3 * 1024 * 1024; // a Vercel não deixa uma resposta passar de 4,
 const VALE = 5 * 60e3; // músicas novas aparecem em até 5 minutos
 
 export const temDrive = () => Boolean(process.env.DRIVE_CHAVES);
+// até quando a autorização vale: 0 = não vence, número = vence nesta hora (s), null = chave antiga, sem essa informação
+export const venceEm = () => { try { return JSON.parse(process.env.DRIVE_CHAVES).vence ?? null; } catch { return null; } };
 let acesso = null, indice = null; // ficam na memória enquanto a função está quente
 
 async function token() {
