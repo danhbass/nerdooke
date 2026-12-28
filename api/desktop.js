@@ -118,7 +118,7 @@ const emOrdem = (vals) => (vals || []).map((x) => ler(x, null)).filter(Boolean).
 const publico = ({ dono, ordem, ...x }) => x; // o código do celular não sai daqui
 const donoDe = (req) => { const d = req.headers["x-dono"]; return /^[A-Za-z0-9_-]{16,64}$/.test(d || "") ? d : ""; };
 const vivo = (a) => Date.now() / 1000 - (a.visto || 0) < 20;
-const minhaVez = (dono, vez, agora) => Boolean(dono && vez.dono === dono && vivo(agora) && agora.tela === "palco" && agora.musica === vez.musica);
+const minhaVez = (dono, vez, agora) => Boolean(dono && vez.dono === dono && vivo(agora) && (vez.yt ? agora.tela === "youtube" && agora.yt === vez.yt : agora.tela === "palco" && agora.musica === vez.musica));
 
 async function musica(id) {
   const c = await dados("catalogo.json", []);
@@ -340,10 +340,11 @@ async function post(req, res, r, cx) {
   }
   if (r === "vez/comando") {
     const [a, v] = await redis([["GET", cx.k("agora")], ["GET", cx.k("vez")]]);
-    if (!minhaVez(dono, ler(v, {}), ler(a, {}))) throw new Erro(403, "Só o celular de quem está cantando controla a música.");
+    const daVez = ler(v, {});
+    if (!minhaVez(dono, daVez, ler(a, {}))) throw new Erro(403, "Só o celular de quem está cantando controla a música.");
     if (!["tom+", "tom-", "letra+", "letra-", "guia", "guia-vol", "terminar"].includes(d.acao)) throw new Erro(400, "comando desconhecido");
     const seq = Number((await gravar(cx, [["INCR", cx.k("seq")]]))[0]);
-    await gravar(cx, [["RPUSH", cx.k("cmd"), JSON.stringify({ seq, acao: d.acao, valor: typeof d.valor === "number" ? numero(d.valor, 0, 100) : null })],
+    await gravar(cx, [["RPUSH", cx.k("cmd"), JSON.stringify({ seq, uid: daVez.uid, acao: d.acao, valor: typeof d.valor === "number" ? numero(d.valor, 0, 100) : null })],
       ["LTRIM", cx.k("cmd"), "-50", "-1"], ...(d.acao === "terminar" ? [["DEL", cx.k("vez")]] : [])]);
     return json(res, 200, { ok: true });
   }
@@ -362,7 +363,7 @@ async function post(req, res, r, cx) {
   }
   if (r === "fila/iniciar") {
     const uid = String(d.uid || ""), it = ler((await redis([["HGET", cx.k("fila"), uid]]))[0], null);
-    await redis([["HDEL", cx.k("fila"), uid], it ? ["SET", cx.k("vez"), JSON.stringify({ uid, nome: it.nome, dono: it.dono, musica: it.musica }), "EX", "21600"] : ["DEL", cx.k("vez")]]);
+    await redis([["HDEL", cx.k("fila"), uid], it ? ["SET", cx.k("vez"), JSON.stringify({ uid, nome: it.nome, dono: it.dono, musica: it.musica, yt: it.yt?.id }), "EX", "21600"] : ["DEL", cx.k("vez")]]);
     return json(res, 200, { ok: true, item: it && publico(it) });
   }
   if (r === "agora") {

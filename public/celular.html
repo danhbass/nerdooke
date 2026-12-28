@@ -200,11 +200,12 @@ header h1 { margin-bottom: 8px; }
   <section id="minha-vez" class="cartao minha-vez escondido">
     <div class="vez-topo">🎤 É a sua vez<span id="vez-nome"></span>!</div>
     <div id="vez-musica" class="agora-sub"></div>
-    <div class="vez-linha"><span class="vez-rot">Tom:</span>
+    <div class="vez-linha" id="vez-tom-linha"><span class="vez-rot">Tom:</span>
       <b id="vez-tom" class="vez-valor vez-tom">0</b>
       <button class="btn grande" data-v="tom-" aria-label="Baixar o tom">−</button>
       <button class="btn grande" data-v="tom+" aria-label="Subir o tom">+</button></div>
-    <div class="vez-linha"><span class="vez-rot">Letra:</span>
+    <p class="vez-aviso escondido" id="vez-tom-aviso">Para mudar o tom deste vídeo, peça para tocar em 🎤 Ligar nota e tom no computador.</p>
+    <div class="vez-linha" id="vez-letra-linha"><span class="vez-rot">Letra:</span>
       <button class="btn grande" data-v="letra-" aria-label="Letra menor">A−</button>
       <b id="vez-letra" class="vez-valor">100%</b>
       <button class="btn grande" data-v="letra+" aria-label="Letra maior">A+</button></div>

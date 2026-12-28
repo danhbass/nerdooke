@@ -26,7 +26,7 @@ const api = async (url, corpo, ms = 10000) => {
     throw e.name === "AbortError" ? new Error("A TV demorou a responder. Tente de novo.") : e;
   } finally { clearTimeout(t); }
 };
-const SEM_TRECHO = "🎬 Karaokê do YouTube: o vídeo toca na TV. O tom e a nota (aproximada) são ligados no computador, com o vídeo tocando.";
+const SEM_TRECHO = "🎬 Karaokê do YouTube: o vídeo toca na TV. O tom muda aqui, durante a sua vez, se a nota e o tom estiverem ligados no computador.";
 let toastTimer;
 function toast(msg, ms = 3000) {
   $("#toast").textContent = msg;
@@ -448,6 +448,10 @@ function mostrarMinhaVez(minha, a) {
   if (a.musica && !daVez && Date.now() - catalogoEm > 10000) carregarCatalogo(); // música nova: busca a tonalidade
   const cifra = nomeTom(daVez?.tonalidade, n)?.cifra;
   $("#vez-tom").textContent = cifra ? `${cifra} (${n ? meios : "original"})` : meios;
+  const video = a.tela === "youtube"; // no vídeo só o tom muda, e só com o som ligado no computador
+  $("#vez-tom-linha").classList.toggle("escondido", video && a.tom == null);
+  $("#vez-tom-aviso").classList.toggle("escondido", !(video && a.tom == null));
+  $("#vez-letra-linha").classList.toggle("escondido", video);
   $("#vez-letra").textContent = `${a.tamanho_letra ?? 100}%`;
   $("#vez-guia-linha").classList.toggle("escondido", !a.guia_ok);
   $("#vez-guia").textContent = a.guia ? "Ligada" : "Desligada";

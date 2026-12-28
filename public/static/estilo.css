@@ -453,6 +453,7 @@ body.modo-palco #palco-yt iframe { height: 100vh; }
   border: 1px solid var(--borda); border-radius: 14px; padding: 10px 14px; margin-bottom: 12px; }
 .rc-proximo > span, .rc-yt > span { flex: 1; min-width: 200px; }
 .rc-yt.chamando { border-color: var(--destaque); box-shadow: 0 0 0 1px var(--destaque); }
+.rc-yt-auto { display: flex; gap: 8px; align-items: center; margin: -4px 0 14px 14px; color: var(--apagado); font-size: 14px; cursor: pointer; }
 .rc-yt small { display: block; color: var(--apagado); }
 .rc-yt > .rc-yt-tom { flex: none; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .rc-yt-tom b { min-width: 2.2em; text-align: center; }
