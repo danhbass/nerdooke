@@ -31,7 +31,7 @@ celular ──/api/previa──► LRCLIB (letra) + Deezer (trecho de 30 s)   (l
 
 1. **Gere a senha do admin** neste computador (precisa do Node 20 ou mais novo; na Vercel roda o 24):
    ```bash
-   cd "/mnt/de481cbc-cee2-46d2-bd19-e998187a4b38/acervo/nerdookê_compact" && node ferramentas/gerar-hash.mjs
+   cd "/mnt/de481cbc-cee2-46d2-bd19-e998187a4b38/acervo/nerdooke/nerdooke_compact" && node ferramentas/gerar-hash.mjs
    ```
    O programa pede a senha (ela não aparece na tela, mínimo 12 caracteres) e mostra duas linhas: `ADMIN_SENHA_HASH=…` e `SEGREDO=…`. Guarde as duas.
 2. **Crie a chave do YouTube** (grátis):
@@ -99,6 +99,19 @@ O que a pessoa pode fazer: tocar, mexer na fila, pedir pela TV, mudar o tom e o 
 
 Para trocar a senha, gere um hash novo e troque `ADMIN_SENHA_HASH` na Vercel. Se trocar o `SEGREDO`, todo mundo sai, incluindo o admin, e os QR codes e os palcos emprestados param de valer.
 
+## A versão do computador na internet
+
+O endereço principal do site (`/`) abre as mesmas telas do nerdooke_completo; os convidados entram pelo QR code (`/celular`).
+As músicas vêm do Google Drive, e a fila e as configurações ficam no Upstash (chaves `nd:`). O compacto continua em `/palco` e `/c`.
+
+- **Chaves na Vercel:** as do compacto (`SEGREDO`, `ADMIN_SENHA_HASH`, Upstash, `YOUTUBE_API_KEY`) e `DRIVE_CHAVES`, com o conteúdo
+  de `~/.config/nerdooke/drive.json`. Ao autorizar o Drive de novo, troque a `DRIVE_CHAVES` e refaça o deploy.
+- **Músicas:** no nerdooke_completo, Admin → Catálogo → **☁ Enviar ao site** (ou `python3 drive.py sincronizar`).
+- **Telas:** `public/static/`, `public/index.html`, `public/celular.html` e `api/_sugestoes.js` são copiados do nerdooke_completo pelo
+  `python3 publicar-site.py` de lá. Não mude esses arquivos aqui: a próxima cópia apaga a mudança.
+- **Servidor:** `api/desktop.js` responde o que o `servidor.py` responde no computador; `api/_drive.js` lê o Drive.
+- O plano gratuito aceita 12 funções em `api/` (sem contar as que começam com `_`), e as 12 estão em uso.
+
 ## Histórico e estatísticas (Upstash, opcional)
 
 No palco do admin, ⚙ → **📊 Histórico e estatísticas** mostra:
@@ -117,7 +130,7 @@ O que fica guardado: nome e datas de cada palco, e o ID e o título de cada víd
 ## Testar no próprio computador
 
 ```bash
-cd "/mnt/de481cbc-cee2-46d2-bd19-e998187a4b38/acervo/nerdookê_compact" && node ferramentas/servidor-local.mjs
+cd "/mnt/de481cbc-cee2-46d2-bd19-e998187a4b38/acervo/nerdooke/nerdooke_compact" && node ferramentas/servidor-local.mjs
 ```
 
 Antes, crie um arquivo `.env` nesta pasta com as mesmas variáveis do passo 4 (a chave do YouTube é opcional: sem ela, a busca gratuita é usada). Abra `http://localhost:3000/palco`.

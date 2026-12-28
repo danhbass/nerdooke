@@ -26,10 +26,14 @@ const TIPOS = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", "
 http.createServer(async (req, res) => {
   for (const { key, value } of cabecalhos) res.setHeader(key, value);
   const url = new URL(req.url, `http://${req.headers.host}`);
-  const m = /^\/api\/([a-z0-9-]+)$/.exec(url.pathname);
+  const m = /^\/(?:api|static(?=\/sons\/))\/(.+)$/.exec(url.pathname);
   if (m) {
-    const arq = path.join(RAIZ, "api", m[1] + ".js");
-    if (!fs.existsSync(arq)) { res.statusCode = 404; return res.end("{}"); }
+    let arq = path.join(RAIZ, "api", m[1] + ".js");
+    if (!/^[a-z0-9-]+$/.test(m[1]) || !fs.existsSync(arq)) { // "rewrites" do vercel.json: o resto é da versão do desktop
+      arq = path.join(RAIZ, "api", "desktop.js");
+      url.searchParams.set("rota", m[1]);
+      req.url = "/api/desktop?" + url.searchParams;
+    }
     const mod = await import(pathToFileURL(arq).href + "?v=" + fs.statSync(arq).mtimeMs);
     return mod.default(req, res);
   }

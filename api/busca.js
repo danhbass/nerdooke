@@ -25,7 +25,7 @@ async function pegar(url) {
   return d;
 }
 
-async function buscarApi(q, chave) {
+export async function buscarApi(q, chave) {
   const s = await pegar(`${API}/search?${new URLSearchParams({
     part: "snippet", type: "video", videoEmbeddable: "true", videoSyndicated: "true", maxResults: "15",
     regionCode: "BR", relevanceLanguage: "pt", safeSearch: "none", q, key: chave })}`);
@@ -45,7 +45,7 @@ async function buscarApi(q, chave) {
 // Usada quando a cota da API acaba ou a chave não foi configurada. Não diz se o vídeo pode tocar fora
 // do YouTube: o palco pula sozinho os que não podem.
 const duracao = (t) => String(t || "").split(":").reduce((a, n) => a * 60 + (Number(n) || 0), 0);
-async function buscarGratis(q) {
+export async function buscarGratis(q) {
   const r = await fetch("https://www.youtube.com/youtubei/v1/search?prettyPrint=false", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Accept-Language": "pt-BR,pt;q=0.9" },

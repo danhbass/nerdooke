@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<title>nerdookê</title>
+<rect width="64" height="64" rx="14" fill="#181a2b"/>
+<circle cx="18.4" cy="33.5" r="10.00" fill="#fff"/>
+<circle cx="21.20" cy="32.30" r="4.20" fill="#14152a"/>
+<circle cx="22.67" cy="30.70" r="1.18" fill="#fff"/>
+<circle cx="18.4" cy="33.5" r="10.00" fill="none" stroke="#ffcf3f" stroke-width="4.4"/>
+<circle cx="45.6" cy="33.5" r="10.00" fill="#fff"/>
+<circle cx="48.40" cy="32.30" r="4.20" fill="#14152a"/>
+<circle cx="49.87" cy="30.70" r="1.18" fill="#fff"/>
+<circle cx="45.6" cy="33.5" r="10.00" fill="none" stroke="#ffcf3f" stroke-width="4.4"/>
+<path d="M29.30 31.30 Q32 25.90 34.70 31.30" fill="none" stroke="#ffcf3f" stroke-width="3.6" stroke-linecap="round"/>
+</svg>

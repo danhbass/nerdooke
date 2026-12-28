@@ -2,18 +2,752 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<meta name="nerdooke-web" content="1">
+<script src="/static/tema.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>nerdookê</title>
-<link rel="icon" href="/marca/icone.svg">
-<link rel="stylesheet" href="/css/estilo.css">
+<link rel="icon" href="/static/marca/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/marca/icone-180.png">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="stylesheet" href="/static/estilo.css">
 </head>
 <body>
-<main class="centro">
-  <div class="caixa-login" style="text-align:center">
-    <img class="logo" src="/marca/logo-sem-fundo.svg" alt="nerdookê">
-    <p>Vai cantar? <b>Leia o QR code que aparece na TV</b> com a câmera do celular.</p>
-    <a class="btn btn-primario" href="/palco">🎬 Abrir o palco (admin)</a>
+
+<!-- ============ MENU ============ -->
+<nav id="abas" class="abas">
+  <span class="marca"><img src="/static/marca/logo-sem-fundo.svg" alt="nerdookê"></span>
+  <button data-aba="tela-buscar" class="ativo">🔎 Buscar</button>
+  <button data-aba="tela-palco">🎬 Palco <span id="aba-fila-cont" class="bolha escondido" title="Pessoas na fila"></span> <span id="aba-palco-luz" class="luz" title="Janela do palco"></span></button>
+  <button data-aba="tela-admin" id="aba-admin">⚙ Admin</button>
+</nav>
+<div id="mini-player" class="mini-player escondido">
+  <span class="mini-texto">🎵 Tocando agora: <b id="mini-titulo"></b></span>
+  <button id="mini-voltar" class="btn btn-primario">Voltar ao palco</button>
+  <button id="mini-parar" class="btn">⏹ Parar</button>
+</div>
+
+<!-- ============ BUSCAR ============ -->
+<section id="tela-buscar" class="tela pagina ativa">
+  <div class="busca">
+    <input id="campo-busca" type="search" placeholder="Título, artista ou um trecho da letra…" autocomplete="off" autofocus>
   </div>
-</main>
+
+  <section id="sugestoes" class="sugestoes">
+    <h2 class="secao">Sugestões</h2>
+    <div id="sug-categorias" class="chips-linha"></div>
+    <div id="sug-ordem" class="sug-ordem" role="group" aria-label="Ordenar as sugestões">
+      <span>Ordenar:</span>
+      <button data-ordem="mais" title="As mais cantadas aqui e, depois, as mais conhecidas">🔥 Mais cantadas</button>
+      <button data-ordem="az" title="Ordem alfabética pelo título">🔤 A–Z</button>
+    </div>
+    <nav id="sug-az" class="sug-az escondido" aria-label="Pular para a letra"></nav>
+    <ul id="sug-lista" class="sug-grade"></ul>
+  </section>
+
+  <div id="bloco-resultados" class="escondido">
+    <h2 class="secao secao-yt">Resultados
+    </h2>
+    <ul id="lista-res" class="lista lista-yt"></ul>
+    <p id="aviso-yt" class="aviso escondido"></p>
+    <button id="btn-buscar-yt" class="btn btn-buscar-yt escondido">🔎 Não é essa? Buscar no YouTube</button>
+  </div>
+</section>
+
+<!-- ============ PALCO: CONTROLE REMOTO ============ -->
+<section id="tela-palco" class="tela pagina">
+  <div class="rc-topo">
+    <div>
+      <div id="rc-estado" class="rc-estado">Palco fechado</div>
+      <h2 id="rc-titulo" class="rc-titulo">Nada tocando</h2>
+      <div id="rc-sub" class="rc-sub"></div>
+    </div>
+    <div class="rc-janela">
+      <button id="rc-abrir" class="btn btn-primario" title="Abre o palco numa janela própria (arraste para a TV ou o segundo monitor)">🖥 Abrir palco</button>
+      <button id="rc-cheia" class="btn" title="Põe a janela do palco em tela cheia">⛶ Tela cheia no palco</button>
+    </div>
+  </div>
+  <div id="rc-proximo" class="rc-proximo escondido">
+    <span>Próximo: <b id="rc-proximo-nome"></b> — <span id="rc-proximo-musica"></span> <small id="rc-proximo-cont"></small></span>
+    <button class="btn btn-primario" data-rc="proximo-ja">Começar já</button>
+    <button class="btn" data-rc="proximo-nao">Agora não</button>
+  </div>
+  <div id="rc-yt" class="rc-yt escondido">
+    <span>Tocando no YouTube. O tom de vídeos do YouTube muda só pelo EasyEffects.</span>
+    <button class="btn" data-rc="yt-baixar" id="rc-yt-baixar">Baixar para o catálogo</button>
+    <button class="btn" data-rc="yt-voltar">⏹ Parar</button>
+  </div>
+  <div id="rc-placar" class="rc-placar escondido">Nota agora: <b id="rc-placar-valor">—</b></div>
+  <div id="rc-opcoes" class="rc-opcoes escondido">
+    <h3>Opções da música</h3>
+    <div id="rc-opcoes-lista" class="rc-opcoes-lista"></div>
+  </div>
+  <section class="rc-ajustes">
+    <h3>Ajustes do palco <small>valem para todas as músicas e ficam salvos</small></h3>
+    <div class="rc-letra" title="Para quem não conhece bem a música: a voz original do cantor, bem baixinha, junto do instrumental">
+      <span>🎵 Voz-guia <small>voz do cantor bem baixinha (tecla H)</small></span>
+      <input id="rc-guia-vol" type="range" min="1" max="100" step="1" value="35" aria-label="Volume da voz-guia">
+      <b id="rc-guia-valor">35%</b>
+      <label class="chave grande"><input id="rc-guia" type="checkbox" aria-label="Voz-guia"><span class="trilho"></span></label>
+    </div>
+    <div class="rc-letra" title="Avalia a afinação da sua voz no microfone, no tom da música, e dá uma nota de 0 a 100">
+      <span>🎤 Nota <small>pontuação pelo microfone</small></span>
+      <label class="chave grande"><input id="rc-nota-ativa" type="checkbox" aria-label="Nota (pontuação)"><span class="trilho"></span></label>
+    </div>
+    <div class="rc-letra" title="Muda o tamanho da letra na janela do palco na hora">
+      <span>🔠 Tamanho da letra</span>
+      <button class="btn" id="rc-letra-menos" aria-label="Diminuir a letra">A−</button>
+      <b id="rc-letra-valor">100%</b>
+      <button class="btn" id="rc-letra-mais" aria-label="Aumentar a letra">A+</button>
+      <button class="btn btn-pequeno" id="rc-letra-normal">Normal</button>
+    </div>
+    <div class="rc-letra" title="Se a letra aparece antes do som, aumente. Se aparece depois, diminua.">
+      <span>🔊 Atraso do som <small>acerta a letra com o som da TV / mesa</small></span>
+      <button class="btn" id="rc-atraso-menos" aria-label="Diminuir o atraso">−50 ms</button>
+      <b id="rc-atraso-valor">0 ms</b>
+      <button class="btn" id="rc-atraso-mais" aria-label="Aumentar o atraso">+50 ms</button>
+      <button class="btn btn-pequeno" id="rc-atraso-zero">Zerar</button>
+    </div>
+    <div class="rc-letra" title="O QR code que aparece no canto da tela do palco enquanto alguém canta">
+      <span>📱 QR no palco <small>canto e tamanho na tela dos cantores</small></span>
+      <span id="rc-qr-canto" class="chips">
+        <button data-canto="sup-esq" title="Em cima, à esquerda">↖</button><button data-canto="sup-dir" title="Em cima, à direita">↗</button>
+        <button data-canto="inf-esq" title="Embaixo, à esquerda">↙</button><button data-canto="inf-dir" title="Embaixo, à direita">↘</button>
+      </span>
+      <input id="rc-qr-tam" type="range" min="60" max="320" step="10" value="120" aria-label="Tamanho do QR no palco">
+      <b id="rc-qr-valor">120 px</b>
+      <label class="chave grande" title="Mostrar o QR durante as músicas"><input id="rc-qr-mostrar" type="checkbox" checked aria-label="Mostrar o QR durante as músicas"><span class="trilho"></span></label>
+    </div>
+  </section>
+  <section class="atalhos">
+    <h3>⌨ Atalhos <small>funcionam na janela do palco e nesta tela</small></h3>
+    <div class="atalhos-grade">
+      <div title="Pausa a música e continua de onde parou."><kbd>Espaço</kbd><span>tocar / pausar</span></div>
+      <div title="Volta ou avança 5 segundos na música (a letra acompanha)."><kbd>←</kbd><kbd>→</kbd><span>voltar / avançar 5 s</span></div>
+      <div title="Muda o tom meio-tom por vez, de −12 a +12, sem mudar a velocidade. Fica salvo para a música."><kbd>−</kbd><kbd>+</kbd><span>baixar / subir o tom</span></div>
+      <div title="Letra adiantada ou atrasada em relação ao som? Cada toque move a letra 0,25 s. Fica salvo para a música."><kbd>[</kbd><kbd>]</kbd><span>letra mais cedo / mais tarde</span></div>
+      <div title="Aperte bem quando a linha em destaque começa a ser cantada: a letra inteira se acerta de uma vez."><kbd>S</kbd><span>esta linha começa agora</span></div>
+      <div title="Aperte quando a primeira linha começa a ser cantada: bom para versões com introdução diferente."><kbd>Shift</kbd><kbd>S</kbd><span>a primeira linha começa agora</span></div>
+      <div title="Em vídeos de karaokê, mostra a letra do nerdookê por cima do vídeo (para vídeos sem letra na tela)."><kbd>L</kbd><span>letra do nerdookê sobre o vídeo</span></div>
+      <div title="Toca a voz original baixinha junto, para ajudar quem não sabe a melodia. Só em músicas com a voz separada."><kbd>H</kbd><span>voz-guia</span></div>
+      <div title="Troca entre o instrumental (sem voz) e a música original com voz."><kbd>V</kbd><span>voz original inteira</span></div>
+      <div title="Liga a pontuação: avalia a afinação do que você canta no microfone, no tom da música. Precisa da nota preparada."><kbd>N</kbd><span>nota (microfone)</span></div>
+      <div title="Manda a sua voz do microfone para a caixa de som do computador, com eco."><kbd>M</kbd><span>microfone na caixa</span></div>
+      <div title="Modo dueto: as linhas são divididas entre dois cantores: azul para um, rosa para o outro, amarelo para os dois juntos. Clique na linha para trocar de quem é."><kbd>D</kbd><span>dueto</span></div>
+      <div class="so-pc" title="Grava a música com a sua voz. A gravação fica em Admin → Gravações."><kbd>G</kbd><span>gravar</span></div>
+      <div title="Na janela do palco, entra e sai da tela cheia."><kbd>F</kbd><span>tela cheia (no palco)</span></div>
+      <div title="Mostra esta lista de atalhos na tela do palco. Tecle ? de novo (ou Esc) para fechar."><kbd>?</kbd><span>mostrar os atalhos no palco</span></div>
+    </div>
+    <p class="aviso-fino">🖥 O palco abre numa janela própria: arraste para a TV ou o segundo monitor e clique nela uma vez para a tela cheia.</p>
+  </section>
+  <div id="rc-controles" class="rc-controles"></div>
+  <div id="qr-flutuante" class="qr-flutuante" title="Arraste pela barra; puxe o canto de baixo para mudar o tamanho">
+    <div class="qr-flut-barra">⠿ QR do celular <button id="qr-flut-fechar" class="btn btn-pequeno" title="Esconder">✕</button></div>
+    <div class="qr-caixa">
+      <div id="qr" class="qr qr-medio"></div>
+      <div class="qr-texto">Escolha pelo celular<br><b id="endereco-celular"></b></div>
+    </div>
+  </div>
+  <button id="qr-flut-abrir" class="btn btn-pequeno escondido">📱 Mostrar o QR</button>
+  <section id="painel-fila" class="painel-fila rc-fila">
+    <div class="fila-caixa">
+      <h2 class="secao">Fila de cantores <span id="cont-fila" class="contador"></span></h2>
+      <ol id="lista-fila" class="lista-fila"></ol>
+      <p id="fila-vazia" class="aviso-fino">Ninguém na fila. Leia o QR code com o celular<span class="so-pc"> (mesmo Wi-Fi)</span> ou escolha uma música na tela Buscar e use “Pôr na fila”.</p>
+    </div>
+  </section>
+
+</section>
+
+<!-- ============ ADMIN ============ -->
+<section id="tela-admin" class="tela pagina">
+  <div id="adm-login" class="adm-login escondido">
+    <h3>⚙ Admin do nerdookê</h3>
+    <p>Aqui você apaga e importa músicas do catálogo. Digite a senha do Admin
+      (a que foi criada no computador, em Admin → Configurações).</p>
+    <form id="adm-login-form">
+      <input id="adm-senha" class="cfg-input" type="password" autocomplete="current-password" placeholder="Senha do Admin" required>
+      <button class="btn btn-primario">Entrar</button>
+    </form>
+    <p id="adm-login-msg" class="aviso-fino"></p>
+    <p class="aviso-fino">Só quer pôr música na fila? <a href="/celular">Use a página do celular</a>.</p>
+  </div>
+  <div id="adm-sessao" class="adm-sessao escondido"><span class="so-pc">📱 Você está no Admin pelo celular.</span><span class="so-web">☁ nerdookê na internet. Baixar e editar músicas é no computador; depois, “Enviar ao site”.</span>
+    <button id="adm-sair" class="btn btn-pequeno">Sair</button></div>
+  <div id="sub-abas" class="sub-abas">
+    <button data-sub="adm-catalogo" class="ativo">🎵 Catálogo</button>
+    <button data-sub="adm-config">⚙ Configurações</button>
+    <button data-sub="adm-grav">⏺ Gravações <span id="cont-grav" class="contador"></span></button>
+  </div>
+  <div id="adm-catalogo" class="sub-tela ativa">
+  <p id="status" class="status"></p>
+  <section id="painel-import" class="cfg-secao bloco-admin">
+    <h4><button id="imp-alternar" class="imp-alternar" aria-expanded="true" aria-controls="imp-corpo"
+      title="Expandir ou recolher"><span class="imp-seta">▾</span> <span class="passo-n">1</span> 📥 Importar músicas das sugestões
+      <span id="imp-cont-topo" class="contador"></span>
+      <small id="imp-resumo-curto" class="imp-resumo-curto"></small></button></h4>
+    <div class="painel-mini" aria-hidden="true"><div id="imp-mini"></div></div>
+    <div id="imp-corpo">
+    <p class="aviso-fino">Cada música entra com a <b>gravação original</b>, a <b>letra sincronizada</b> da mesma gravação e a
+      <b>voz tirada</b> (em segundo plano). Só entram músicas com letra sincronizada, em português (ou também as
+      internacionais, com a opção 🌎 abaixo); as que já estão no catálogo são puladas.</p>
+    <div class="imp-busca-central">
+      <div class="imp-busca-linha">
+        <input id="imp-banda-nome" type="search" maxlength="200" enterkeyhint="search" autocomplete="off"
+          placeholder="🔎 Artista, música ou link do YouTube…" aria-label="Buscar música para importar">
+        <select id="imp-banda-qtd" aria-label="Quantas músicas">
+          <option value="10">10</option><option value="20" selected>20</option>
+          <option value="30">30</option><option value="50">50</option><option value="100">100</option>
+        </select>
+        <button id="imp-banda-ver" class="btn btn-primario">Buscar</button>
+      </div>
+      <small class="aviso-fino">Artista: as mais tocadas dele. Música: as gravações mais tocadas com esse nome (dá para juntar,
+        ex.: "Evidências Chitãozinho"). Link do YouTube: baixa aquele vídeo. Você ouve e marca quais entram.</small>
+      <label class="imp-inter"><input id="imp-inter" type="checkbox"> 🌎 Incluir músicas internacionais
+        <small class="aviso-fino">(desligado: só em português; vale também para a busca por banda)</small></label>
+    </div>
+    <button id="imp-estilos-alternar" class="imp-estilos-alternar" aria-expanded="false" aria-controls="imp-escolha">
+      <span class="imp-seta">▸</span> 🏷 Escolher por estilo (sugestões)</button>
+    <div id="imp-escolha" class="imp-escolha escondido">
+      <div class="imp-estilos-topo"><b>Estilos</b>
+        <button id="imp-todos" class="btn btn-pequeno">Marcar todos</button>
+        <button id="imp-nenhum" class="btn btn-pequeno">Desmarcar</button></div>
+      <div id="imp-estilos" class="imp-estilos"></div>
+      <div class="imp-qtd"><b>Quantas de cada estilo</b>
+        <span id="imp-qtd" class="chips"><button data-q="10" class="ativo">10</button><button data-q="20">20</button>
+          <button data-q="50">50</button><button data-q="100">100</button></span>
+        <input id="imp-qtd-num" class="imp-qtd-num" type="number" min="1" max="500" step="1" inputmode="numeric"
+          aria-label="Quantas de cada estilo" title="Digite quantas (de 1 a 500)">
+        <span class="aviso-fino">(quantas buscar agora de cada estilo; dá para repetir e ir buscando mais)</span></div>
+      <label class="imp-inter"><input id="imp-ineditas" type="checkbox"> 🆕 Só músicas novas
+        <small class="aviso-fino">(pula as que já estão no catálogo ou na lista e busca até completar a quantidade)</small></label>
+      <p id="imp-estimativa" class="imp-estimativa"></p>
+      <button id="imp-importar" class="btn btn-primario">🔎 Ver a lista e escolher</button>
+    </div>
+    <div id="imp-andamento" class="imp-andamento escondido">
+      <h4>Andamento <span id="imp-cont" class="contador"></span></h4>
+      <div class="imp-barra"><div id="imp-progresso"></div></div>
+      <p id="imp-atual" class="imp-atual"></p>
+      <div id="imp-baixando" class="imp-baixando"></div>
+      <p id="imp-resumo" class="aviso-fino"></p>
+      <div class="imp-botoes">
+        <button id="imp-pausar" class="btn">⏸ Pausar</button>
+        <button id="imp-continuar" class="btn">▶ Continuar</button>
+        <button id="imp-refazer" class="btn" title="Tenta de novo as que deram erro (internet, YouTube)">🔁 Tentar de novo as que falharam</button>
+        <button id="imp-cancelar" class="btn" title="Tira da lista o que ainda não foi baixado">⏹ Cancelar o resto</button>
+        <button id="imp-limpar" class="btn" title="Limpa a lista e as que não entraram. As músicas do catálogo ficam, com o estilo">🧹 Limpar histórico</button>
+      </div>
+      <ul id="imp-recentes" class="imp-recentes"></ul>
+      <details id="imp-problemas-caixa" class="imp-problemas"><summary>Ver as que não entraram (<span id="imp-n-problemas">0</span>)</summary>
+        <p class="aviso-fino">Agrupadas pelo motivo. “Apagada por você” não volta sozinha numa importação; para trazer de volta,
+          marque a música de novo na lista. Limpar esquece as outras (podem ser tentadas de novo numa próxima importação).</p>
+        <button id="imp-limpar-falhas" class="btn btn-pequeno">🧹 Limpar as que não entraram</button>
+        <div id="imp-problemas"></div></details>
+    </div>
+    </div>
+  </section>
+  <section id="cfg-fila-nota" class="cfg-secao bloco-admin">
+    <h4><button id="fila-alternar" class="imp-alternar" aria-expanded="true" aria-controls="fila-corpo"
+      title="Expandir ou recolher"><span class="imp-seta">▾</span> <span class="passo-n">2</span> ⏳ Preparar as músicas (agora) <span id="cfg-fila-cont" class="contador"></span>
+      <small id="fila-resumo-curto" class="imp-resumo-curto"></small></button></h4>
+    <div class="painel-mini" aria-hidden="true"><div id="fila-mini"></div></div>
+    <div id="fila-corpo">
+      <p class="aviso-fino">Depois de importar, cada música passa aqui, uma por vez: tirar a voz (se ainda não foi tirada), igualar o volume, acertar a letra, detectar o tom e, se pedido, ler a melodia para a nota.</p>
+      <div class="imp-barra"><div id="fila-progresso" class="barra-cheia"></div></div>
+      <p id="fila-atual" class="imp-atual"></p>
+      <div class="imp-botoes">
+        <button id="fila-pausar" class="btn" title="Termina a música atual e espera">⏸ Pausar</button>
+        <button id="fila-continuar" class="btn">▶ Continuar</button>
+        <button id="cfg-cancelar-todas" class="btn" title="Tira tudo da fila (a música atual para)">⏹ Cancelar todas</button>
+      </div>
+      <ul id="cfg-fila-lista" class="cfg-fila"></ul>
+    </div>
+  </section>
+  <section id="painel-nota" class="cfg-secao bloco-admin">
+    <h4><button id="nota-alternar" class="imp-alternar" aria-expanded="true" aria-controls="nota-corpo"
+      title="Expandir ou recolher"><span class="imp-seta">▾</span> <span class="passo-n">3</span> 🎯 Preparar a nota das músicas
+      <span id="nota-cont" class="contador"></span>
+      <small id="nota-resumo-curto" class="imp-resumo-curto"></small></button></h4>
+    <div class="painel-mini" aria-hidden="true"><div id="nota-mini"></div></div>
+    <div id="nota-corpo">
+      <p id="cfg-nota-contagem" class="aviso-fino">Lê a melodia da voz original de cada música: ela mostra onde a música tem canto e desenha o guia de notas.
+        Com a voz já separada leva segundos por música; se ainda faltar tirar a voz, alguns minutos.</p>
+      <div class="imp-barra"><div id="nota-progresso" class="barra-cheia"></div></div>
+      <p id="nota-atual" class="imp-atual"></p>
+      <div class="imp-botoes">
+        <button id="cfg-nota-todas" class="btn btn-primario">▶ Preparar todas</button>
+        <button id="nota-pausar" class="btn" title="Termina a música que está sendo preparada e espera">⏸ Pausar</button>
+        <button id="nota-continuar" class="btn">▶ Continuar</button>
+        <button id="nota-cancelar" class="btn" title="Tira da fila as que ainda não foram preparadas">⏹ Cancelar o resto</button>
+      </div>
+      <small class="aviso-fino">A nota e a remoção da voz usam a mesma fila (uma música por vez, porque usa todo o processador):
+        pausar aqui pausa as duas. Quem pedir para cantar uma música passa na frente mesmo com a fila pausada.</small>
+    </div>
+  </section>
+  <section id="painel-site" class="cfg-secao so-pc">
+    <h4>☁ Enviar ao site <small id="site-resumo" class="imp-resumo-curto"></small></h4>
+    <p class="aviso-fino">Leva ao site as músicas novas e as que você editou (tags, refrão, letra, corte e tom) e tira de lá as que você apagou.
+      As apagadas ficam 30 dias na lixeira do Google Drive.</p>
+    <div class="imp-barra escondido" id="site-barra"><div id="site-progresso"></div></div>
+    <p id="site-texto" class="imp-atual" aria-live="polite"></p>
+    <p id="site-aviso" class="aviso-fino escondido"></p>
+    <div class="imp-botoes">
+      <button id="site-enviar" class="btn btn-primario">☁ Enviar ao site</button>
+      <button id="site-forcar" class="btn escondido">Sim, tirar as apagadas do site</button>
+    </div>
+  </section>
+  <h4 class="titulo-lista-admin">🎵 Músicas no catálogo</h4>
+  <div class="barra-admin">
+    <input id="admin-filtro" type="search" placeholder="🔎 Nome da música ou artista…" autocomplete="off">
+    <select id="filtro-estilo" class="filtro-sel" aria-label="Tag"><option value="">Todas as tags</option></select>
+    <select id="filtro-voz" class="filtro-sel" aria-label="Voz">
+      <option value="">Com ou sem voz</option>
+      <option value="pronta">Voz já separada</option>
+      <option value="esperando">Esperando tirar a voz</option>
+      <option value="karaoke">Versão karaokê</option>
+    </select>
+    <select id="filtro-nota" class="filtro-sel" aria-label="Nota">
+      <option value="todas">Com ou sem nota</option>
+      <option value="com">Com nota</option>
+      <option value="sem">Sem nota</option>
+    </select>
+    <select id="filtro-final" class="filtro-sel" aria-label="Final da música">
+      <option value="">Qualquer final</option>
+      <option value="suspeito">⚠ Final para conferir</option>
+      <option value="cortado">✂ Com corte</option>
+    </select>
+    <label class="filtro-grupo-rot">Grupos:
+    <select id="filtro-grupo" class="filtro-sel" aria-label="Grupos">
+      <option value="alfabeto">Alfabeto (música)</option>
+      <option value="estilo">Tag</option>
+      <option value="artista">Artista</option>
+    </select></label>
+    <button id="grupos-abrir" class="btn btn-pequeno escondido" title="Abrir todos os grupos">▾ Abrir todos</button>
+    <button id="grupos-fechar" class="btn btn-pequeno escondido" title="Fechar todos os grupos">▸ Fechar todos</button>
+    <button id="filtro-limpar" class="btn btn-pequeno escondido" title="Mostrar o catálogo inteiro">✕ Limpar filtros</button>
+    <button id="btn-varrer" class="btn" title="Ler a pasta de músicas de novo">⟳ Ler a pasta</button>
+  </div>
+  <p class="aviso-fino"><span id="cont-admin"></span></p>
+  <ul id="lista-admin" class="lista"></ul>
+
+  </div>
+  <div id="adm-config" class="sub-tela">
+  <div class="cfg-pagina">
+    <section class="cfg-secao so-pc">
+      <h4>🎬 YouTube</h4>
+      <div class="opcao">
+        <div class="opcao-texto">
+          <b>Baixar as músicas do YouTube</b>
+          <small>“Baixar e cantar” guarda o áudio no catálogo: dá para mudar o tom, ter nota e cantar sem internet.
+            Desligado, os vídeos tocam direto no YouTube.</small>
+          <small class="alerta">Os termos de uso do YouTube não permitem baixar vídeos. Fica a seu critério para uso pessoal.</small>
+        </div>
+        <label class="chave"><input id="cfg-download" type="checkbox" aria-label="Baixar as músicas do YouTube"><span class="trilho"></span></label>
+      </div>
+      <details class="cfg-avancado">
+        <summary>Chave da API do YouTube (opcional)</summary>
+        <input id="cfg-chave" class="cfg-input" type="text" placeholder="AIza…" autocomplete="off" spellcheck="false">
+        <small>Não precisa: a busca já funciona pelo yt-dlp. Com chave, a busca usa a API oficial do Google
+          (100 buscas por dia). Como criar: veja o LEIAME.</small>
+      </details>
+    </section>
+
+    <section class="cfg-secao" id="cfg-senha-secao">
+      <h4>📱 Admin pelo celular</h4>
+      <div class="opcao">
+        <div class="opcao-texto">
+          <b>Senha do Admin</b>
+          <small id="cfg-senha-estado">Sem senha: o Admin só abre neste computador.</small>
+          <small>Com a senha, o celular apaga e importa músicas como aqui. No celular, abra
+            <b id="cfg-senha-endereco"></b> ou toque em “⚙ Admin” no fim da página do celular. Trocar a senha desconecta todos os celulares.</small>
+          <form id="cfg-senha-form" class="cfg-senha-form">
+            <input id="cfg-senha" class="cfg-input" type="password" autocomplete="new-password" minlength="6" placeholder="Nova senha (mínimo 6)">
+            <button class="btn btn-primario">Salvar senha</button>
+            <button type="button" id="cfg-senha-apagar" class="btn escondido">Apagar senha</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section class="cfg-secao" hidden>
+      <h4>🎤 Nota e microfone</h4>
+      <div class="opcao">
+        <div class="opcao-texto">
+          <b>Usar a nota (pontuação pelo microfone)</b>
+          <small>Desligue quando não houver microfone no computador: o app não pede o microfone nem mostra a pontuação.
+            Eco na caixa e gravação continuam disponíveis.</small>
+        </div>
+        <label class="chave"><input id="cfg-nota" type="checkbox" aria-label="Usar a nota"><span class="trilho"></span></label>
+      </div>
+    </section>
+
+    <section class="cfg-secao">
+      <h4>🎨 Tema</h4>
+      <div class="temas" id="cfg-temas" role="radiogroup" aria-label="Tema de cores">
+        <button type="button" role="radio" data-tema="noite"><span class="tema-amostra" style="background:#0e0f1a"><i style="background:#ffcf3f"></i><i style="background:#4fd1a5"></i></span>Noite amarela</button>
+        <button type="button" role="radio" data-tema="tropical"><span class="tema-amostra" style="background:#071816"><i style="background:#3ee6b5"></i><i style="background:#ffd166"></i></span>Tropical</button>
+        <button type="button" role="radio" data-tema="ambar"><span class="tema-amostra" style="background:#000"><i style="background:#ffa21f"></i><i style="background:#7ce38b"></i></span>Laranja âmbar</button>
+      </div>
+      <small class="aviso-fino">Muda as cores de tudo: palco, Admin e página do celular.</small>
+    </section>
+
+    <section class="cfg-secao">
+      <h4>🕶 Mascote</h4>
+      <div class="opcao">
+        <div class="opcao-texto">
+          <b>Vestir o mascote conforme o estilo da música</b>
+          <small>Vale para o canto do palco e a tela da nota. Desligado, ele fica sempre com o visual comum.</small>
+        </div>
+        <label class="chave"><input id="cfg-mascote" type="checkbox" aria-label="Vestir o mascote conforme o estilo da música"><span class="trilho"></span></label>
+      </div>
+      <div id="cfg-mascotes" class="cfg-mascotes" role="group" aria-label="Estilos em que o mascote se veste"></div>
+      <small class="aviso-fino">Toque num estilo para ligar ou desligar só o visual dele.</small>
+    </section>
+    <section class="cfg-secao" hidden><!-- tamanho da letra: fica na aba Palco -->
+      <h4>🎬 Palco</h4>
+      <div class="opcao">
+        <div class="opcao-texto">
+          <b>Tamanho da letra</b>
+          <small>Aumente se a TV estiver longe ou a sala for grande. Vale para todas as músicas.</small>
+          <div class="tamanho-linha">
+            <button id="cfg-letra-menos" class="btn" title="Diminuir">A−</button>
+            <input id="cfg-letra" type="range" min="60" max="200" step="10" value="100">
+            <button id="cfg-letra-mais" class="btn" title="Aumentar">A+</button>
+            <span id="cfg-letra-valor" class="valor">100%</span>
+          </div>
+          <div id="previa-letra" class="previa-letra" hidden>
+            <div>
+              <div class="linha atual"><span class="palavra" style="--p:100%">Quando eu digo </span><span class="palavra" style="--p:40%">que deixei </span><span class="palavra">de te amar</span></div>
+              <div class="linha proxima">É porque eu te amo</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="cfg-secao" hidden>
+      <h4>📱 Celulares</h4>
+      <div class="opcao">
+        <div class="opcao-texto">
+          <b>Escolher músicas pelo celular</b>
+          <small>No mesmo Wi-Fi, abra <b id="cfg-endereco" class="copiavel"></b> ou leia o QR code da tela Palco.</small>
+        </div>
+        <button id="cfg-qr" class="btn">Mostrar QR</button>
+      </div>
+    </section>
+
+    <section class="cfg-secao" hidden>
+      <h4>🛠️ Programas e pastas</h4>
+      <ul id="cfg-status" class="cfg-status"></ul>
+    </section>
+  
+    <div class="rodape-cfg"><button id="cfg-salvar" class="btn btn-primario">Salvar configurações</button></div>
+  </div>
+
+  </div>
+  <div id="adm-grav" class="sub-tela">
+  <p class="aviso-fino">Gravações feitas no palco com a tecla G (ficam na pasta <code>gravacoes/</code>).</p>
+  <ul id="lista-grav" class="lista-grav"></ul>
+  </div>
+</section>
+
+<!-- ============ PALCO: ESPERA (janela do palco, sem música) ============ -->
+<section id="palco-espera" class="tela">
+  <div class="respiro" aria-hidden="true"></div>
+  <div class="espera-caixa">
+    <h1 class="espera-logo"><span class="marca"><img src="/static/marca/logo-sem-fundo.svg" alt="nerdookê"></span></h1>
+    <div class="espera-conteudo">
+      <div class="espera-qr-bloco">
+        <div id="qr-espera" class="qr qr-espera"></div>
+        <div class="espera-texto">Leia o QR code e escolha sua música</div>
+      </div>
+      <div id="espera-fila" class="espera-fila escondido">
+        <h2>Próximos</h2>
+        <ol id="espera-lista"></ol>
+      </div>
+    </div>
+  </div>
+</section>
+<div id="liberar-som" class="liberar-som escondido" role="button" tabindex="0">
+  <div class="liberar-som-caixa"><div class="liberar-som-icone">🔊</div><b>Clique aqui para liberar o som</b>
+    <small>O navegador só deixa esta janela tocar música depois de um clique nela.</small></div>
+</div>
+<div id="dica-tela-cheia" class="dica-tela-cheia escondido">⛶ Clique aqui (ou tecle F) para tela cheia</div>
+
+<!-- ============ PALCO (catálogo próprio) ============ -->
+<section id="palco" class="tela">
+  <div id="fundo" class="fundo"><div class="camada"></div><div class="camada"></div></div>
+  <video id="video-karaoke" class="video-karaoke" muted playsinline preload="auto"></video>
+  <div class="veu"></div>
+  <div class="respiro" aria-hidden="true"></div>
+  <div id="pulso-refrao" class="pulso-refrao" aria-hidden="true"></div>
+
+  <div id="cartao" class="cartao">
+    <div id="cartao-titulo" class="cartao-titulo"></div>
+    <div id="cartao-artista" class="cartao-artista"></div>
+    <div id="cartao-cantor" class="cartao-cantor"></div>
+  </div>
+  <div id="gravando" class="gravando escondido">● Gravando</div>
+  <div id="qr-canto" class="qr-canto" aria-hidden="true"><figure class="mascote" aria-hidden="true"></figure><div id="qr-canto-img"></div><span>Entre na fila</span></div>
+
+  <div id="contagem" class="contagem-grande escondido"></div>
+  <div id="palco-tom" class="palco-tom" aria-live="polite"></div>
+  <div id="resultado" class="resultado escondido">
+    <div class="resultado-caixa">
+      <div class="rotulo">Sua nota</div>
+      <div class="resultado-roda">
+        <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54"/><circle id="resultado-arco" cx="60" cy="60" r="54" pathLength="100"/></svg>
+        <div id="resultado-nota" class="resultado-nota">0</div>
+      </div>
+      <div id="resultado-partes" class="resultado-partes"></div>
+      <div id="resultado-frase" class="resultado-frase"></div>
+      <div id="resultado-recorde" class="resultado-recorde"></div>
+      <div class="resultado-botoes">
+        <button id="resultado-de-novo" class="btn btn-primario">Cantar de novo</button>
+        <button id="resultado-voltar" class="btn">Escolher outra</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="letra" class="letra">
+    <div id="l-anterior" class="linha anterior"></div>
+    <div id="l-voz" class="voz-rotulo escondido"></div>
+    <div id="l-atual" class="linha atual"></div>
+    <div id="l-proxima" class="linha proxima"></div>
+  </div>
+  <div id="letra-simples" class="letra-simples escondido"><div id="letra-simples-texto"></div></div>
+  <div id="aviso-palco" class="aviso-palco escondido"></div>
+  <div id="carregando" class="carregando escondido">Carregando…</div>
+
+  <div id="controles" class="controles">
+    <div class="barra-tempo">
+      <span id="t-atual">0:00</span>
+      <input id="progresso" type="range" min="0" max="1000" value="0">
+      <span id="t-total">0:00</span>
+    </div>
+    <div class="botoes">
+      <button id="btn-parar" class="btn" title="Parar a música">⏹</button>
+      <button id="btn-play" class="btn btn-grande" title="Tocar/pausar (Espaço)">▶</button>
+      <div class="grupo" title="Tom (teclas − e +)">
+        <span class="rotulo">Tom:</span>
+        <span id="tom-valor" class="valor tom-cifra">0</span>
+        <button id="tom-menos" class="btn" aria-label="Meio-tom abaixo (mais grave)">−</button>
+        <button id="tom-mais" class="btn" aria-label="Meio-tom acima (mais agudo)">+</button>
+      </div>
+      <div class="grupo" title="Versão do áudio (tecla V)">
+        <span class="rotulo">Voz</span>
+        <button id="btn-versao" class="btn">—</button>
+      </div>
+      <div class="grupo" title="Volume">
+        <span class="rotulo">Vol</span>
+        <input id="volume" type="range" min="0" max="100" value="90">
+      </div>
+      <div class="grupo" title="Sincronia da letra (teclas [ e ])">
+        <span class="rotulo">Letra</span>
+        <button id="sinc-menos" class="btn" aria-label="Letra mais cedo">−</button>
+        <span id="sinc-valor" class="valor">0.00s</span>
+        <button id="sinc-mais" class="btn" aria-label="Letra mais tarde">+</button>
+        <button id="btn-marcar" class="btn" title="Tecle S na hora em que a linha deveria começar. Shift+S: a primeira linha começa agora">Marcar (S)</button>
+        <button id="btn-trocar-letra" class="btn">Trocar</button>
+      </div>
+      <div id="grupo-nota" class="grupo" title="Nota pelo microfone (tecla N)">
+        <span class="rotulo">Nota</span>
+        <button id="btn-nota" class="btn escondido">🎤 Desligada</button>
+        <button id="btn-preparar-nota" class="btn escondido">Preparar nota</button>
+      </div>
+      <div class="grupo" title="Sua voz saindo pela caixa de som, com eco (tecla M)">
+        <span class="rotulo">Mic</span>
+        <button id="btn-monitor" class="btn">🔇 Na caixa</button>
+        <input id="vol-voz" type="range" min="0" max="100" value="80" title="Volume da voz">
+        <span class="rotulo">Eco</span>
+        <input id="eco" type="range" min="0" max="100" value="30" title="Quantidade de eco">
+      </div>
+      <button id="btn-dueto" class="btn" title="Letra colorida por cantor (tecla D)">Dueto</button>
+      <button id="btn-gravar" class="btn" title="Gravar a música com a sua voz (tecla G)">⏺ Gravar</button>
+    </div>
+    <div id="faixa-instr" class="faixa-instr escondido">
+      <span id="faixa-instr-texto"></span>
+      <button id="btn-remover-voz" class="btn">Tirar a voz (Demucs)</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PALCO DO YOUTUBE ============ -->
+<section id="palco-yt" class="tela">
+  <div id="yt-player"></div>
+  <div class="yt-barra">
+    <button id="yt-voltar" class="btn">← Voltar</button>
+    <span id="yt-titulo" class="yt-titulo"></span>
+    <span class="yt-dica">Tom: o YouTube não deixa o app mudar. Use o EasyEffects (veja o LEIAME)<span id="yt-dica-baixar"> ou baixe para o catálogo</span>.</span>
+    <button id="yt-baixar" class="btn escondido">Baixar para o catálogo</button>
+  </div>
+</section>
+
+<!-- ============ JANELAS ============ -->
+<dialog id="dlg-letra" class="janela">
+  <h3>Escolher a letra</h3>
+  <form id="form-busca-letra" class="linha-form">
+    <input id="busca-letra" type="text" placeholder="artista e título">
+    <button class="btn" type="submit">Buscar</button>
+  </form>
+  <ul id="resultados-letra" class="resultados"></ul>
+  <details>
+    <summary>Ou cole a letra (formato LRC com [mm:ss.xx] ou texto simples)</summary>
+    <textarea id="letra-manual" rows="8" placeholder="[00:12.50]Primeira linha&#10;[00:16.20]Segunda linha"></textarea>
+    <button id="btn-salvar-manual" class="btn">Salvar esta letra</button>
+  </details>
+  <div class="rodape-janela"><button class="btn" data-fechar>Fechar</button></div>
+</dialog>
+
+<dialog id="dlg-import" class="janela janela-import">
+  <h3 id="dli-titulo">Escolha o que importar</h3>
+  <div id="dli-artista" class="dli-artista escondido">
+    <label>Artista: <select id="dli-artista-sel"></select></label>
+  </div>
+  <div class="dli-barra">
+    <span id="dli-contagem" class="aviso-fino"></span>
+    <span class="dli-acoes">
+      <label class="dli-ocultar"><input id="dli-ocultar" type="checkbox"> Ocultar as que já estão no catálogo ou na lista</label>
+      <button id="dli-todas" class="btn btn-pequeno">Marcar todas as novas</button>
+      <button id="dli-nenhuma" class="btn btn-pequeno">Desmarcar todas</button>
+    </span>
+  </div>
+  <div id="dli-progresso" class="dli-progresso escondido">
+    <div class="dli-barra-prog"><div id="dli-prog-barra"></div></div>
+    <small id="dli-prog-texto">Conferindo as letras…</small>
+  </div>
+  <input id="dli-filtro" type="search" placeholder="Filtrar esta lista…" autocomplete="off">
+  <ul id="dli-lista" class="dli-lista"></ul>
+  <div class="rodape-janela">
+    <button class="btn" data-fechar>Cancelar</button>
+    <button id="dli-ok" class="btn btn-primario">▶ Importar</button>
+  </div>
+</dialog>
+
+<dialog id="dlg-previa" class="janela janela-previa">
+  <header class="pv-topo">
+    <div><h3 id="pv-titulo"></h3><div id="pv-artista" class="pv-artista"></div></div>
+    <button class="btn-fechar" data-fechar title="Fechar">✕</button>
+  </header>
+  <div class="pv-corpo">
+    <div id="pv-letra" class="pv-letra"></div>
+    <div class="pv-lado">
+      <div class="pv-bloco">
+        <b>Ouvir um trecho</b>
+        <div class="pv-ouvir">
+          <button id="pv-ouvir-inicio" class="btn">▶ Início da letra</button>
+          <button id="pv-ouvir-refrao" class="btn">▶ Refrão</button>
+        </div>
+        <small id="pv-aviso-trecho" class="pv-aviso"></small>
+        <audio id="pv-audio" preload="none"></audio>
+        <button id="pv-editar-refrao" class="btn escondido" title="Escolher quais linhas da letra são o refrão">✏ Editar refrão</button>
+        <button id="pv-editar-letra" class="btn escondido" title="Corrigir o texto, acrescentar ou tirar linhas">✏ Editar letra</button>
+        <div id="pv-letra-editor" class="pv-ref-editor escondido">
+          <small class="pv-aviso">Corrija o texto e use ＋ para pôr uma frase que falta; em branco, a linha sai. Toque no tempo para ouvir. Ao salvar, a sincronia com a música é refeita.</small>
+          <div class="pv-ouvir">
+            <button id="pv-letra-salvar" class="btn btn-primario">Salvar letra</button>
+            <button id="pv-letra-cancelar" class="btn">Cancelar</button>
+          </div>
+        </div>
+        <div id="pv-ref-editor" class="pv-ref-editor escondido">
+          <small id="pv-ref-dica" class="pv-aviso" aria-live="polite"></small>
+          <div id="pv-ref-lista" class="pv-ref-lista"></div>
+          <button id="pv-ref-mais" class="btn" title="Para músicas em que a letra do refrão muda a cada vez">＋ Outro refrão</button>
+          <div class="pv-ouvir">
+            <button id="pv-ref-salvar" class="btn btn-primario">Salvar refrão</button>
+            <button id="pv-ref-cancelar" class="btn">Cancelar</button>
+          </div>
+          <button id="pv-ref-sem" class="btn" title="Nada fica marcado, e a luz do refrão não pisca no palco">🚫 Esta música não tem refrão</button>
+          <button id="pv-ref-auto" class="btn" title="Esquecer a escolha e deixar o app achar o refrão">↺ Voltar ao automático</button>
+        </div>
+      </div>
+      <div id="pv-bloco-tags" class="pv-bloco escondido">
+        <b>🏷 Tags</b>
+        <div id="pv-tags" class="pv-ref-lista"></div>
+        <select id="pv-tag-lista" class="filtro-sel" aria-label="Acrescentar uma tag que já existe"></select>
+        <form id="pv-tag-form" class="pv-tag-form">
+          <input id="pv-tag-nova" type="text" maxlength="60" autocomplete="off" placeholder="ou crie uma tag" aria-label="Criar uma tag">
+          <button class="btn">＋</button>
+        </form>
+      </div>
+      <div id="pv-bloco-corte" class="pv-bloco escondido">
+        <b>✂ Música inteira</b>
+        <audio id="pv-inteira" controls preload="none"></audio>
+        <div id="pv-suspeito" class="pv-suspeito escondido">
+          <small id="pv-suspeito-texto"></small>
+          <div class="pv-ouvir">
+            <button id="pv-suspeito-ouvir" class="btn">▶ Ouvir esse ponto</button>
+            <button id="pv-suspeito-cortar" class="btn">✂ Cortar aí</button>
+            <button id="pv-suspeito-ok" class="btn">É da música</button>
+          </div>
+        </div>
+        <div class="pv-ouvir">
+          <button id="pv-corte-final" class="btn" title="Toca os últimos 15 segundos">▶ Ouvir o final</button>
+          <button id="pv-corte-aqui" class="btn">✂ Terminar aqui</button>
+        </div>
+        <small id="pv-corte-texto" class="pv-aviso" aria-live="polite"></small>
+        <button id="pv-corte-tirar" class="btn escondido">↺ Tirar o corte</button>
+      </div>
+      <div id="pv-bloco-tom" class="pv-bloco">
+        <div class="pv-tom2">
+      <span class="pv-tom-rot">TOM:</span>
+      <b id="pv-tom-cifra" class="pv-tom-cifra">—</b>
+      <button id="pv-tom-menos" class="btn pv-tom-btn" aria-label="Meio-tom abaixo (mais grave)">−</button>
+      <button id="pv-tom-mais" class="btn pv-tom-btn" aria-label="Meio-tom acima (mais agudo)">+</button>
+    </div>
+    <div class="pv-tom-sub"><span id="pv-tom" class="pv-tom-nome"></span> <span id="pv-tom-sub"></span></div>
+    <button id="pv-tom-original" class="btn pv-tom-volta escondido">↺ Voltar ao tom original</button>
+        <small class="pv-aviso">O trecho toca no tom escolhido. Dá para mudar também durante a música.</small>
+      </div>
+      <div class="pv-bloco">
+        <label class="campo">Quem vai cantar? (dueto: “Ana & Beto”)
+          <input id="pv-nome" type="text" maxlength="40" list="nomes-usados" autocomplete="off">
+          <datalist id="nomes-usados"></datalist>
+        </label>
+      </div>
+    </div>
+  </div>
+  <div class="rodape-janela pv-rodape">
+    <button id="pv-outras" class="btn pv-outras escondido" title="Procurar outras gravações desta música no YouTube">🔎 Outras versões no YouTube</button>
+    <button id="pv-fila" class="btn">+ Pôr na fila</button>
+    <button id="pv-cantar" class="btn btn-primario">🎤 Cantar agora</button>
+  </div>
+</dialog>
+<dialog id="dlg-qr" class="janela janela-qr">
+  <h3>Escolha as músicas pelo celular</h3>
+  <div id="qr-grande" class="qr qr-grande"></div>
+  <p class="qr-texto"><span class="so-pc">Conecte o celular no mesmo Wi-Fi e leia o código, ou abra<br></span><span class="so-web">Leia o código com a câmera do celular<br></span><b id="endereco-celular-2"></b></p>
+  <div class="rodape-janela"><button class="btn" data-fechar>Fechar</button></div>
+</dialog>
+
+<div id="proximo" class="proximo escondido">
+  <div class="rotulo">Próximo cantor</div>
+  <div id="proximo-nome" class="proximo-nome"></div>
+  <div id="proximo-musica" class="proximo-musica"></div>
+  <div id="proximo-contagem" class="proximo-contagem"></div>
+  <div class="resultado-botoes">
+    <button id="proximo-ja" class="btn btn-primario">Começar já</button>
+    <button id="proximo-nao" class="btn">Agora não</button>
+  </div>
+</div>
+
+<div id="preparo" class="preparo escondido" role="status" aria-live="polite">
+  <div class="preparo-roda" aria-hidden="true"></div>
+  <div class="preparo-texto"><b id="preparo-titulo"></b><span id="preparo-fase"></span><small id="preparo-falta"></small></div>
+  <button id="preparo-cancelar" class="btn btn-pequeno" title="Não abrir o palco quando ficar pronta">✕</button>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="ajuda-atalhos" class="ajuda-atalhos escondido" role="dialog" aria-label="Atalhos do teclado">
+  <div class="ajuda-caixa">
+    <h2>⌨ Atalhos do palco</h2>
+    <div id="ajuda-lista" class="ajuda-lista"></div>
+    <p class="ajuda-rodape">Tecle <kbd>?</kbd> ou <kbd>Esc</kbd> para fechar</p>
+  </div>
+</div>
+<div id="desfazer" class="desfazer escondido" role="status" aria-live="polite">
+  <span id="desfazer-texto"></span>
+  <button id="desfazer-btn" class="btn btn-primario">↶ Desfazer</button>
+</div>
+
+<script type="module" src="/static/app.js"></script>
 </body>
 </html>

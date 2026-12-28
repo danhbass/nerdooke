@@ -1,0 +1,15 @@
+{
+  "id": "/celular",
+  "name": "nerdookê",
+  "short_name": "nerdookê",
+  "lang": "pt-BR",
+  "start_url": "/celular",
+  "display": "standalone",
+  "background_color": "#0e0f1a",
+  "theme_color": "#0e0f1a",
+  "icons": [
+    {"src": "/static/marca/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/static/marca/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/static/marca/icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
+  ]
+}

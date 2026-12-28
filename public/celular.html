@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="nerdooke-web" content="1">
+<script src="/static/tema.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e0f1a">
+<title>nerdookê</title>
+<link rel="icon" href="/static/marca/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/marca/icone-180.png">
+<link rel="manifest" href="/static/manifest.json">
+<style>
+.web .so-pc { display: none !important; }
+.link-admin { text-align: center; margin: 28px 0 12px; font-size: 13px; }
+.link-admin a { color: #8f93b8; }
+:root { --fundo: #0e0f1a; --painel: #181a2b; --borda: #2b2e47; --texto: #eceef8; --apagado: #9097b8;
+  --destaque: #ffcf3f; --destaque2: #ff5fa2; --ok: #4fd1a5; --sobre-destaque: #1a1400; --linha-hover: #22253b; }
+:root[data-tema="tropical"] { --fundo: #071816; --painel: #0f2623; --borda: #1e413c; --texto: #e8f7f3; --apagado: #8bb3ab;
+  --destaque: #3ee6b5; --ok: #ffd166; --sobre-destaque: #00251b; --linha-hover: #18403a; }
+:root[data-tema="ambar"] { --fundo: #000000; --painel: #121212; --borda: #262626; --texto: #ffffff; --apagado: #8f8f8f;
+  --destaque: #ffa21f; --ok: #7ce38b; --sobre-destaque: #1f1200; --linha-hover: #242424; }
+html.trocando-tema, html.trocando-tema * { transition: background-color .8s, color .8s, border-color .8s !important; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body { margin: 0; background: var(--fundo); color: var(--texto); font-family: system-ui, Roboto, sans-serif; font-size: 16px; }
+button, input { font: inherit; color: inherit; }
+.escondido { display: none !important; }
+header { position: sticky; top: 0; z-index: 5; background: var(--fundo); padding: calc(12px + env(safe-area-inset-top)) 14px 8px; border-bottom: 1px solid var(--borda); }
+h1 { margin: 0 0 8px; font-size: 22px; }
+.marca { display: inline-flex; align-items: center; }
+.marca img { height: 1.3em; width: auto; display: block; }
+.campo { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--borda); background: var(--painel); outline: none; }
+.campo:focus { border-color: var(--destaque); }
+main { padding: 12px max(14px, env(safe-area-inset-right)) calc(90px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
+.cartao { background: var(--painel); border: 1px solid var(--borda); border-radius: 16px; padding: 14px; margin-bottom: 14px; }
+.rotulo { color: var(--apagado); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
+.agora-titulo { font-size: 18px; font-weight: 700; margin-top: 4px; }
+.agora-sub { color: var(--apagado); font-size: 14px; }
+.barra { height: 6px; background: #2b2e47; border-radius: 3px; margin: 10px 0; overflow: hidden; }
+.barra div { height: 100%; background: var(--destaque); width: 0; }
+.btn { touch-action: manipulation; background: var(--linha-hover); border: 1px solid var(--borda); border-radius: 12px; padding: 12px; cursor: pointer; font-weight: 600; }
+.btn:active { transform: scale(.97); }
+.btn-primario { background: var(--destaque); color: var(--sobre-destaque); border-color: var(--destaque); }
+h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 1px; color: var(--apagado); margin: 18px 0 8px; }
+ul, ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.item { display: flex; gap: 10px; align-items: center; background: var(--painel); border-radius: 12px; padding: 10px 12px; }
+.item img { width: 72px; height: 42px; object-fit: cover; border-radius: 6px; flex: none; }
+.item .info { flex: 1; min-width: 0; }
+.item .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item .a { color: var(--apagado); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item .btn { padding: 8px 12px; font-size: 14px; flex: none; }
+.pos { width: 26px; height: 26px; border-radius: 50%; background: var(--destaque); color: var(--sobre-destaque); display: grid; place-items: center;
+  font-weight: 800; font-size: 13px; flex: none; }
+.meu { border: 1px solid var(--destaque); }
+.selo.k { color: var(--ok); border-color: var(--ok); }
+.selo { font-size: 11px; padding: 2px 7px; border-radius: 99px; border: 1px solid var(--borda); color: var(--apagado); }
+.vazio { color: var(--apagado); font-size: 14px; padding: 6px 2px; }
+.vistas { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+.vistas button { padding: 11px 8px; border-radius: 12px; border: 1px solid var(--borda); background: var(--painel); color: var(--apagado);
+  font-size: 15px; font-weight: 600; }
+.vistas button.ativo { background: var(--destaque); border-color: var(--destaque); color: var(--sobre-destaque); }
+.vistas .bolha { display: inline-block; min-width: 20px; padding: 1px 6px; border-radius: 99px; background: var(--destaque2); color: #fff;
+  font-size: 12px; margin-left: 4px; }
+.vistas button.ativo .bolha { background: var(--sobre-destaque); color: var(--destaque); }
+/* usabilidade no celular */
+ul, ol { grid-template-columns: minmax(0, 1fr); }
+header h1 { margin-bottom: 8px; }
+.busca-caixa { position: relative; }
+.busca-caixa .campo { padding-right: 48px; font-size: 16px; }
+.busca-caixa input::-webkit-search-cancel-button { display: none; }
+.limpar { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 42px; height: 42px; border: 0;
+  border-radius: 50%; background: transparent; color: var(--apagado); font-size: 18px; }
+.sug-cat button { min-height: 40px; }
+.item { min-height: 56px; }
+.item .btn { min-height: 44px; min-width: 44px; }
+.proximo { border-color: var(--destaque); }
+.item .a.erro { color: #ff8a8a; }
+.minha-vez { border-color: var(--destaque); box-shadow: 0 0 0 2px rgba(255,204,51,.25); }
+.vez-topo { font-size: 22px; font-weight: 800; }
+.vez-linha { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.vez-rot { width: 74px; color: var(--apagado); font-size: 14px; }
+.vez-linha .btn { min-height: 48px; flex: 1; }
+.vez-linha .btn.grande { flex: 0 0 64px; font-size: 24px; }
+.vez-valor { min-width: 56px; text-align: center; font-size: 20px; }
+.vez-tom { flex: 1; color: var(--destaque); font-weight: 800; }
+#vez-guia.ligado { background: var(--ok); color: #082; border-color: transparent; }
+.vez-niveis { flex: 1 1 100%; margin-left: 82px; display: flex; align-items: center; gap: 10px; }
+#vez-guia-barra { flex: 1; height: 36px; accent-color: var(--destaque); }
+.vez-terminar { width: 100%; margin-top: 16px; min-height: 48px; }
+.pv-topo .btn { min-width: 44px; min-height: 44px; }
+.pv-ouvir .btn { min-height: 46px; }
+#pv-nome { font-size: 16px; }
+.sug-cat { scrollbar-width: none; }
+.sug-cat::-webkit-scrollbar { display: none; }
+.sug-cat { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 6px; }
+.sug-cat button { flex: none; background: var(--painel); border: 1px solid var(--borda); border-radius: 99px; padding: 6px 12px;
+  font-size: 13px; color: var(--apagado); }
+.sug-cat button.ativo { background: var(--destaque); color: var(--sobre-destaque); border-color: var(--destaque); font-weight: 700; }
+#sug-lista .item { cursor: pointer; }
+.sug-ordem { display: flex; align-items: center; gap: 6px; margin: 2px 0 8px; font-size: 13px; color: var(--apagado); }
+.sug-ordem button { min-height: 40px; background: none; border: 1px solid var(--borda); border-radius: 99px; padding: 6px 12px; font-size: 13px; color: var(--apagado); }
+.sug-ordem button.ativo { color: var(--destaque); border-color: var(--destaque); font-weight: 700; }
+#sug-lista li.sug-grupo { list-style: none; font-size: 15px; font-weight: 800; color: var(--destaque); padding: 14px 2px 6px; }
+.sug-grupo span { color: var(--apagado); font-weight: 400; }
+.btn-buscar-yt { width: 100%; margin-top: 8px; min-height: 48px; }
+.pv-outras { width: 100%; margin-top: 8px; min-height: 44px; }
+/* 🎵 Todas: "elevador" A–Z fixo na lateral direita (toque ou arraste o dedo) */
+.sug-az { position: fixed; right: calc(2px + env(safe-area-inset-right)); top: calc(var(--topo, 0px) + 8px); bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 6; display: flex; flex-direction: column;
+  justify-content: space-between; align-items: center; padding: 4px 2px; border-radius: 99px; background: rgba(24, 26, 43, .9);
+  border: 1px solid var(--borda); touch-action: none; user-select: none; -webkit-user-select: none; }
+.sug-az button { flex: 1; width: 24px; padding: 0; border: 0; background: none; font-size: 11px; font-weight: 800;
+  color: var(--destaque); line-height: 1; }
+.sug-az button.ativo { color: var(--sobre-destaque); background: var(--destaque); border-radius: 99px; }
+.sug-az button:disabled { color: var(--apagado); opacity: .35; }
+#sugestoes.com-az { padding-right: 30px; }
+.az-bolha { position: fixed; right: 44px; top: 45%; z-index: 7; width: 64px; height: 64px; border-radius: 16px; display: grid;
+  place-items: center; font-size: 34px; font-weight: 800; background: var(--destaque); color: var(--sobre-destaque); pointer-events: none; }
+#sug-lista li.sug-letra { list-style: none; font-size: 20px; font-weight: 800; color: var(--destaque); padding: 8px 2px 2px;
+ }
+/* prévia */
+.previa { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border: 0;
+  padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  background: var(--fundo); color: var(--texto); }
+.previa[open] { display: flex; flex-direction: column; gap: 10px; }
+.previa::backdrop { background: #000a; }
+.pv-topo { display: flex; gap: 10px; align-items: flex-start; }
+.pv-nomes { flex: 1; min-width: 0; }
+.pv-titulo { font-size: 19px; font-weight: 800; }
+.pv-artista { color: var(--destaque); font-size: 14px; }
+.pv-letra { flex: 1; overflow-y: auto; background: var(--painel); border-radius: 12px; padding: 12px 14px; line-height: 1.5; white-space: pre-line; }
+.pv-letra p { margin: 0 0 2px; }
+.pv-letra .refrao { color: var(--destaque); font-weight: 700; }
+.pv-letra .rotulo-refrao { display: inline-block; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--sobre-destaque);
+  background: var(--destaque); border-radius: 6px; padding: 1px 6px; margin: 8px 0 4px; }
+.pv-letra .tocando-agora { background: color-mix(in srgb, var(--destaque) 15%, transparent); border-radius: 6px; }
+.pv-ouvir { display: flex; gap: 8px; }
+.pv-ouvir .btn { flex: 1; }
+.pv-ouvir .btn.tocando { background: var(--destaque); color: var(--sobre-destaque); }
+.pv-bloco-tom { background: #13152a; border: 1px solid var(--borda); border-radius: 14px; padding: 10px; margin: 10px 0; }
+.pv-tom2 { display: flex; gap: 10px; align-items: center; }
+.pv-tom-rot { font-weight: 800; font-size: 18px; letter-spacing: .04em; }
+.pv-tom-cifra { font-size: 30px; font-weight: 800; color: var(--destaque); min-width: 64px; text-align: center; }
+.pv-tom-btn { flex: 1; min-height: 52px; font-size: 28px; line-height: 1; }
+.pv-tom-sub { font-size: 12px; color: var(--apagado); margin-top: 6px; text-align: center; }
+.pv-tom-nome { color: var(--texto); font-weight: 700; }
+.pv-tom-volta { width: 100%; margin-top: 8px; min-height: 40px; }
+.pv-tom-dica { display: block; color: var(--apagado); font-size: 12px; margin-top: 6px; text-align: center; }
+.pv-fila { padding: 14px; font-size: 17px; }
+.toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translate(-50%, 30px); opacity: 0; transition: .3s; pointer-events: none;
+  background: #000d; border: 1px solid var(--borda); padding: 10px 16px; border-radius: 99px; z-index: 10; max-width: 92vw; text-align: center; }
+.toast.visivel { opacity: 1; transform: translate(-50%, 0); }
+/* prévia no celular: letra ocupa o espaço, controles compactos embaixo */
+.previa { padding: calc(10px + env(safe-area-inset-top)) 12px calc(10px + env(safe-area-inset-bottom)); }
+.previa[open] { gap: 8px; }
+.pv-titulo { font-size: 18px; line-height: 1.2; }
+.pv-outras { width: auto; min-height: 0; margin: 4px 0 0; padding: 4px 10px; font-size: 12px; border-radius: 99px;
+  background: transparent; border: 1px solid var(--borda); color: var(--apagado); }
+.pv-letra { font-size: 16px; line-height: 1.55; padding: 10px 12px; min-height: 0; }
+#pv-aviso:empty { display: none; }
+#pv-aviso { margin: 0; font-size: 13px; }
+.pv-ouvir .btn { min-height: 42px; font-size: 14px; }
+.pv-bloco-tom { margin: 0; padding: 8px 10px; }
+.pv-tom2 { gap: 8px; }
+.pv-tom-rot { font-size: 15px; text-transform: uppercase; color: var(--apagado); }
+.pv-tom-btn { min-height: 42px; font-size: 24px; }
+.pv-tom-cifra { font-size: 26px; min-width: 54px; }
+.pv-tom-sub { margin-top: 4px; }
+.pv-tom-volta { min-height: 34px; margin-top: 6px; }
+.pv-tom-dica { margin-top: 2px; font-size: 11px; }
+#pv-nome { min-height: 44px; }
+.pv-fila { padding: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="marca"><img src="/static/marca/logo-sem-fundo.svg" alt="nerdookê"></span></h1>
+  <div class="busca-caixa">
+    <input id="busca" class="campo" type="search" enterkeyhint="search" placeholder="🔎 Música, artista ou trecho da letra…" autocomplete="off">
+    <button id="limpar-busca" class="limpar escondido" aria-label="Limpar a busca">✕</button>
+  </div>
+  <nav id="vistas" class="vistas">
+    <button data-vista="escolher" class="ativo">🎵 Escolher música</button>
+    <button data-vista="fila">📋 Ver a fila <span id="vista-fila-cont" class="bolha escondido"></span></button>
+  </nav>
+</header>
+
+<main>
+  <section id="agora" class="cartao escondido">
+    <div class="rotulo">Tocando agora</div>
+    <div id="agora-titulo" class="agora-titulo"></div>
+    <div id="agora-sub" class="agora-sub"></div>
+    <div class="barra"><div id="agora-barra"></div></div>
+  </section>
+
+  <section id="proximo" class="cartao proximo escondido" role="status">
+    <div class="vez-topo">⏭ Você é o próximo!</div>
+    <div id="proximo-musica" class="agora-sub"></div>
+  </section>
+
+  <section id="minha-vez" class="cartao minha-vez escondido">
+    <div class="vez-topo">🎤 É a sua vez<span id="vez-nome"></span>!</div>
+    <div id="vez-musica" class="agora-sub"></div>
+    <div class="vez-linha"><span class="vez-rot">Tom:</span>
+      <b id="vez-tom" class="vez-valor vez-tom">0</b>
+      <button class="btn grande" data-v="tom-" aria-label="Baixar o tom">−</button>
+      <button class="btn grande" data-v="tom+" aria-label="Subir o tom">+</button></div>
+    <div class="vez-linha"><span class="vez-rot">Letra:</span>
+      <button class="btn grande" data-v="letra-" aria-label="Letra menor">A−</button>
+      <b id="vez-letra" class="vez-valor">100%</b>
+      <button class="btn grande" data-v="letra+" aria-label="Letra maior">A+</button></div>
+    <div class="vez-linha" id="vez-guia-linha"><span class="vez-rot">Voz-guia:</span>
+      <button class="btn" data-v="guia" id="vez-guia">Desligada</button>
+      <span class="vez-niveis" id="vez-niveis">
+        <input id="vez-guia-barra" type="range" min="5" max="100" step="1" value="35" aria-label="Volume da voz-guia">
+        <b id="vez-guia-vol" class="vez-valor">35%</b></span></div>
+    <button class="btn vez-terminar" data-v="terminar">Terminar minha vez</button>
+  </section>
+
+  <section id="resultados" class="escondido">
+    <h2>Resultados
+    </h2>
+    <ul id="lista-res"></ul>
+    <p id="yt-aviso" class="vazio escondido"></p>
+    <button id="btn-buscar-yt" class="btn btn-buscar-yt escondido">🔎 Não é essa? Buscar no YouTube</button>
+  </section>
+
+  <section id="sec-fila" class="escondido">
+    <h2>Fila <span id="cont-fila"></span></h2>
+    <ol id="fila"></ol>
+    <p id="fila-vazia" class="vazio">Ninguém na fila. Toque em “Escolher música” e depois em “Pôr na fila”.</p>
+  </section>
+
+  <section id="sugestoes">
+    <h2>Sugestões</h2>
+    <div id="sug-cat" class="sug-cat"></div>
+    <div id="sug-ordem" class="sug-ordem" role="group" aria-label="Ordenar as sugestões">
+      <span>Ordenar:</span>
+      <button data-ordem="mais" title="As mais cantadas aqui e, depois, as mais conhecidas">🔥 Mais cantadas</button>
+      <button data-ordem="az" title="Ordem alfabética pelo título">🔤 A–Z</button>
+    </div>
+    <nav id="sug-az" class="sug-az escondido" aria-label="Pular para a letra"></nav>
+    <ul id="sug-lista"></ul>
+  </section>
+  <p class="link-admin so-pc"><a href="/#admin">⚙ Admin (com senha): apagar e importar músicas</a></p>
+</main>
+<dialog id="previa" class="previa">
+  <div class="pv-topo">
+    <div class="pv-nomes"><div id="pv-titulo" class="pv-titulo"></div><div id="pv-artista" class="pv-artista"></div>
+      <button id="pv-outras" class="pv-outras escondido">🔎 Outras versões no YouTube</button></div>
+    <button id="pv-fechar" class="btn" aria-label="Fechar">✕</button>
+  </div>
+  <div id="pv-letra" class="pv-letra"></div>
+  <div class="pv-ouvir">
+    <button id="pv-ouvir-inicio" class="btn">▶ Início da letra</button>
+    <button id="pv-ouvir-refrao" class="btn">▶ Refrão</button>
+  </div>
+  <p id="pv-aviso" class="vazio"></p>
+  <div id="pv-bloco-tom" class="pv-bloco-tom">
+    <div class="pv-tom2">
+      <span class="pv-tom-rot">Tom</span>
+      <button id="pv-tom-menos" class="btn pv-tom-btn" aria-label="Meio-tom abaixo (mais grave)">−</button>
+      <b id="pv-tom-cifra" class="pv-tom-cifra">—</b>
+      <button id="pv-tom-mais" class="btn pv-tom-btn" aria-label="Meio-tom acima (mais agudo)">+</button>
+    </div>
+    <div class="pv-tom-sub"><span id="pv-tom" class="pv-tom-nome"></span> <span id="pv-tom-sub"></span></div>
+    <button id="pv-tom-original" class="btn pv-tom-volta escondido">↺ Voltar ao tom original</button>
+    <small class="pv-tom-dica">Cada toque = meio-tom. O trecho toca no tom escolhido.</small>
+  </div>
+  <input id="pv-nome" class="campo" maxlength="40" placeholder="Seu nome (dueto: Ana & Beto)" autocomplete="off">
+  <button id="pv-fila" class="btn btn-primario pv-fila">Pôr na fila</button>
+  <audio id="pv-audio" preload="none"></audio>
+</dialog>
+<div id="toast" class="toast"></div>
+<script type="module" src="/static/celular.js"></script>
+</body>
+</html>
