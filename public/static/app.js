@@ -1,7 +1,7 @@
 import { PitchShifter } from "/static/vendor/soundtouch.js";
 import qrcode from "/static/vendor/qrcode.mjs";
 import { carregarSons, formarNota, fraseDa } from "./nota-final.js";
-import { VISUAIS, desenharMascote, visualDo } from "./mascote.js";
+import { VISUAIS, desenharMascote, usarApelidos, visualDo } from "./mascote.js";
 import { PALCO, WEB, cabecalhos, guardarSala, minhaSala, baixarMusica, misturar, tocarTrecho } from "./web.js";
 import { comTodas, procurador, montarLista, ordemDe, guardarOrdem } from "./sugestoes.js";
 
@@ -88,6 +88,7 @@ function atualizarMini() {
 let catalogo = [];
 let status = {};
 let tarefas = {};
+let tagsAdmin = []; // Admin → Tags: [{nome, musicas, sugestoes}]
 
 async function carregarTudo() {
   [catalogo, status] = await Promise.all([api("/api/catalogo"), api("/api/status")]);
@@ -106,6 +107,7 @@ async function carregarTudo() {
 let sugestoes = null, sugCategoria = 0, sugVista = []; // sugVista: as músicas da tag, na ordem da tela
 async function carregarSugestoes() {
   try { sugestoes = await api("/api/sugestoes"); } catch { return; }
+  usarApelidos(sugestoes.apelidos);
   renderSugestoes();
   estimarImport();
 }
@@ -653,6 +655,7 @@ async function abrirPrevia(alvo, editar = false) {
   $("#pv-nome").value = "";
   desenharTom(pv);
   $("#dlg-previa").showModal();
+  if (editar) api("/api/tags").then((l) => { tagsAdmin = l; if (pv === meu) mostrarTags(); }).catch(() => {}); // inclui as que nenhuma música usa
   try {
     const url = alvo.musica ? `/api/previa/${alvo.musica.id}`
       : `/api/previa-yt?id=${alvo.yt.id}&titulo=${encodeURIComponent(alvo.yt.titulo)}&canal=${encodeURIComponent(alvo.yt.canal || "")}&duracao=${alvo.yt.duracao || 0}`;
@@ -776,7 +779,7 @@ function mostrarTags() {
   $("#pv-tags").innerHTML = tags.map((t, i) => `<span class="pv-ref-ficha"><span>${esc(t)}</span>`
     + `<button type="button" data-tirar-tag="${i}" title="Tirar esta tag" aria-label="Tirar a tag ${esc(t)}">✕</button></span>`).join("")
     || `<small class="pv-aviso">Nenhuma tag.</small>`;
-  const todas = new Set([...(sugestoes?.categorias || []).filter((c) => !c.todas && !c.historico).map((c) => c.nome), ...catalogo.flatMap((x) => x.tags)]);
+  const todas = new Set([...(sugestoes?.categorias || []).filter((c) => !c.todas && !c.historico).map((c) => c.nome), ...tagsAdmin.map((x) => x.nome), ...catalogo.flatMap((x) => x.tags)]);
   $("#pv-tag-lista").innerHTML = `<option value="">Escolher uma tag…</option>` + [...todas].filter((t) => !tags.includes(t))
     .sort((a, b) => norm(a).replace(/^[^a-z0-9]+/, "").localeCompare(norm(b).replace(/^[^a-z0-9]+/, "")))
     .map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("");
@@ -2976,6 +2979,71 @@ $("#sub-abas").addEventListener("click", (ev) => {
   document.querySelectorAll("#sub-abas button").forEach((x) => x.classList.toggle("ativo", x === b));
   document.querySelectorAll("#tela-admin .sub-tela").forEach((t) => t.classList.toggle("ativa", t.id === b.dataset.sub));
   if (b.dataset.sub === "adm-salas") carregarSalas();
+  if (b.dataset.sub === "adm-tags") { tagEditando = null; carregarTags(); }
+});
+// ---- Admin → Tags: criar, renomear e excluir em todas as músicas
+let tagEditando = null; // nome da tag aberta para renomear
+async function carregarTags() {
+  if (WEB || !acesso.admin) return;
+  try { tagsAdmin = await api("/api/tags"); desenharTags(); } catch (e) { $("#tag-conta").textContent = e.message; }
+}
+const quantasMusicas = (n) => `${n} música${n === 1 ? "" : "s"}`;
+function desenharTags() {
+  const q = norm($("#tag-filtro").value).trim(), lista = tagsAdmin.filter((x) => norm(x.nome).includes(q));
+  $("#tag-conta").textContent = `${lista.length} tag${lista.length === 1 ? "" : "s"}`;
+  $("#tag-lista").innerHTML = lista.map((x) => x.nome === tagEditando
+    ? `<li class="item" data-tag="${esc(x.nome)}"><form class="tag-edita"><input class="cfg-input" maxlength="60" autocomplete="off" value="${esc(x.nome)}" aria-label="Novo nome da tag ${esc(x.nome)}" required>
+      <button class="btn btn-primario btn-pequeno">Salvar</button><button type="button" class="btn btn-pequeno" data-tag-acao="cancelar">Cancelar</button></form></li>`
+    : `<li class="item" data-tag="${esc(x.nome)}"><div class="info"><div class="titulo">${esc(x.nome)}</div>
+      <div class="artista">${x.musicas ? quantasMusicas(x.musicas) : "nenhuma música"}${x.sugestoes ? ` · ${x.sugestoes} nas sugestões` : ""}</div></div>
+      <span class="acoes-item">${x.musicas ? `<button class="btn btn-pequeno" data-tag-acao="ver">Ver músicas</button>` : ""}
+      <button class="btn btn-pequeno" data-tag-acao="editar">✏ Renomear</button>
+      <button class="btn btn-apagar" data-tag-acao="excluir" title="Excluir a tag" aria-label="Excluir a tag ${esc(x.nome)}">🗑</button></span></li>`).join("");
+  const campo = $("#tag-lista .tag-edita input");
+  if (campo) { campo.focus(); campo.select(); }
+}
+async function mudarTag(corpo, aviso) {
+  try {
+    tagsAdmin = await api("/api/tags", { corpo });
+    tagEditando = null;
+    desenharTags();
+    toast(aviso, 4000);
+    canal?.postMessage({ tipo: "config" });
+    await Promise.all([carregarTudo(), carregarSugestoes()]);
+    return true;
+  } catch (e) { toast(e.message, 6000); }
+}
+$("#tag-filtro").addEventListener("input", desenharTags);
+$("#tag-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const nome = $("#tag-nome").value.trim();
+  if (nome && await mudarTag({ acao: "criar", nome }, `Tag “${nome}” criada`)) $("#tag-nome").value = "";
+});
+$("#tag-lista").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const nome = ev.target.closest("[data-tag]").dataset.tag, novo = ev.target.querySelector("input").value.trim().replace(/\s+/g, " ");
+  if (!novo || novo === nome) { tagEditando = null; return desenharTags(); }
+  const chave = (t) => norm(t).replace(/[^\p{L}\p{N}_]+/gu, " ").trim() || t;
+  const igual = tagsAdmin.find((x) => x.nome !== nome && chave(x.nome) === chave(novo));
+  if (igual && !confirm(`Já existe a tag “${igual.nome}”. Juntar as duas? As músicas de “${nome}” passam para ela, e não dá para separar depois.`)) return;
+  mudarTag({ acao: "renomear", nome, novo, juntar: !!igual }, igual ? `Agora tudo está em “${igual.nome}”` : `Tag renomeada para “${novo}”`);
+});
+$("#tag-lista").addEventListener("keydown", (ev) => { if (ev.key === "Escape" && tagEditando) { tagEditando = null; desenharTags(); } });
+$("#tag-lista").addEventListener("click", (ev) => {
+  const acao = ev.target.closest("[data-tag-acao]")?.dataset.tagAcao, x = acao && tagsAdmin.find((y) => y.nome === ev.target.closest("[data-tag]").dataset.tag);
+  if (!x) return;
+  if (acao === "editar" || acao === "cancelar") { tagEditando = acao === "editar" ? x.nome : null; return desenharTags(); }
+  if (acao === "ver") {
+    $("#admin-filtro").value = "";
+    Object.assign(filtro, { estilo: x.nome, voz: "", final: "", nota: "todas" });
+    localStorage.setItem("filtrosCatalogo", JSON.stringify(filtro));
+    $('#sub-abas [data-sub="adm-catalogo"]').click();
+    renderLista();
+    return $("#lista-admin").scrollIntoView({ block: "start" });
+  }
+  const partes = [x.musicas ? `Ela sai de ${quantasMusicas(x.musicas)} (as músicas continuam no catálogo)` : "Nenhuma música usa esta tag",
+    x.sugestoes ? "a categoria some das Sugestões" : ""].filter(Boolean).join(", e ");
+  if (confirm(`Excluir a tag “${x.nome}”? ${partes}.`)) mudarTag({ acao: "excluir", nome: x.nome }, `Tag “${x.nome}” excluída`);
 });
 if (WEB) { // no site não há Catálogo (editar é no computador; para ver e ouvir, o Buscar): o Admin abre em Palcos
   $('#sub-abas [data-sub="adm-catalogo"]').remove();
@@ -3627,6 +3695,7 @@ if (!MODO_PALCO) {
     }
     if (d.tipo === "tecla") { tratarTecla({ key: d.key, code: d.code, shiftKey: d.shift, target: document.body, preventDefault() {} }); return enviarEstado(); }
     if (d.tipo === "config") {
+      carregarSugestoes(); // tag renomeada: o mascote segue com a roupa dela
       return carregarTudo().then(() => { // nota desligada nas configurações: o palco solta o microfone
         if (!notaPermitida() && mic && !monitorLigado && !gravacao) fecharMic();
       });

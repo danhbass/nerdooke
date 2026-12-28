@@ -176,6 +176,7 @@
     <button id="adm-sair" class="btn btn-pequeno">Sair</button></div>
   <div id="sub-abas" class="sub-abas">
     <button data-sub="adm-catalogo" class="ativo">🎵 Catálogo</button>
+    <button data-sub="adm-tags" class="so-pc">🏷 Tags</button>
     <button data-sub="adm-config">⚙ Configurações</button>
     <button data-sub="adm-salas" class="so-web">🎬 Palcos</button>
     <button data-sub="adm-grav">⏺ Gravações <span id="cont-grav" class="contador"></span></button>
@@ -331,6 +332,21 @@
   <p class="aviso-fino"><span id="cont-admin"></span></p>
   <ul id="lista-admin" class="lista"></ul>
 
+  </div>
+  <div id="adm-tags" class="sub-tela">
+  <div class="cfg-pagina">
+    <section class="cfg-secao">
+      <h4>🏷 Tags</h4>
+      <small class="aviso-fino">O que você muda aqui vale em todas as músicas. O emoji faz parte do nome (no computador: Win + . ou Ctrl + .). Para pôr uma tag numa música, abra-a no Catálogo.</small>
+      <form id="tag-form" class="emp-form">
+        <input id="tag-nome" class="cfg-input" maxlength="60" autocomplete="off" placeholder="Nova tag (ex.: 🎄 Natal)" aria-label="Nome da nova tag" required>
+        <button class="btn btn-primario">＋ Criar tag</button>
+      </form>
+      <input id="tag-filtro" class="cfg-input" type="search" autocomplete="off" placeholder="🔎 Procurar tag…" aria-label="Procurar tag">
+      <small id="tag-conta" class="aviso-fino" aria-live="polite"></small>
+      <ul id="tag-lista" class="lista tag-lista"></ul>
+    </section>
+  </div>
   </div>
   <div id="adm-config" class="sub-tela">
   <div class="cfg-pagina">

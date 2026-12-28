@@ -220,13 +220,19 @@ async function get(req, res, r, q, cx) {
     return compactado(res, JSON.stringify((await dados("catalogo.json", [])).map((x) => ({ ...x, tom: ajuste(t, x.id, x.tom) }))), etag);
   }
   if (r === "sugestoes") {
-    const [antigo, [n, c]] = await Promise.all([dados("historico.json", {}), redis([["HGETALL", "nd:vezes"], ["HGETALL", "nd:cantadas"]]).then((x) => x.map(emMapa))]);
+    const [antigo, { mapa = {} }, [n, c]] = await Promise.all([dados("historico.json", {}), dados("tags-nomes.json", {}), redis([["HGETALL", "nd:vezes"], ["HGETALL", "nd:cantadas"]]).then((x) => x.map(emMapa))]);
     const h = {};
     for (const [id, x] of Object.entries(antigo)) h[id] = { ...x };
     for (const [id, v] of Object.entries(n || {})) h[id] = { ...h[id], ...ler(c[id], {}), vezes: (h[id]?.vezes || 0) + Number(v) };
     const top = Object.entries(h).sort((a, b) => b[1].vezes - a[1].vezes || (b[1].ultima || 0) - (a[1].ultima || 0)).slice(0, 50);
     const mais = { nome: "🔥 Mais cantadas", historico: true, musicas: top.map(([id, x]) => ({ titulo: x.titulo || "", artista: x.artista || "", vezes: x.vezes, id })) };
-    return json(res, 200, { categorias: [mais, ...SUGESTOES.categorias], vezes: Object.fromEntries(Object.entries(h).map(([id, x]) => [id, x.vezes])) });
+    const cats = new Map(); // tags renomeadas, juntadas ou excluídas no computador (Admin → Tags)
+    for (const x of SUGESTOES.categorias) {
+      const nome = Object.hasOwn(mapa, x.nome) ? mapa[x.nome] : x.nome;
+      if (nome) cats.set(nome, { ...x, nome, musicas: [...(cats.get(nome)?.musicas || []), ...x.musicas] });
+    }
+    return json(res, 200, { categorias: [mais, ...cats.values()], vezes: Object.fromEntries(Object.entries(h).map(([id, x]) => [id, x.vezes])),
+      apelidos: Object.fromEntries(Object.entries(mapa).filter(([, v]) => v).map(([k, v]) => [v, k])) });
   }
   if ((m = /^previa\/([0-9a-f]{12})$/.exec(r))) {
     const [x, l, t] = await Promise.all([musica(m[1]), letraDe(cx, m[1]), lerAjuste(cx, "tons", m[1])]);

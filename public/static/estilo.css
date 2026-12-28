@@ -722,6 +722,10 @@ body.modo-palco .qr-canto.desligado { display: none !important; }
 .imp-resumo-curto { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--apagado); margin-left: auto; }
 #cfg-fila-lista { max-height: 50vh; overflow: auto; overscroll-behavior: contain; padding-right: 4px; }
 .item-letra { cursor: pointer; }
+.tag-lista { margin-top: 8px; }
+.tag-lista .item { cursor: default; }
+.tag-lista .tag-edita { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+.tag-lista .tag-edita .cfg-input { flex: 1 1 200px; min-width: 0; }
 /* Catálogo: nome | tag | letra | voz | nota | tempo | apagar, em colunas */
 @media (min-width: 901px) {
   .item-letra { display: grid; grid-template-columns: minmax(0, 1fr) 160px 160px 132px 116px 38px 42px; gap: 8px; }

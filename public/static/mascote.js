@@ -58,7 +58,9 @@ for (const [k, v] of Object.entries(VISUAIS)) for (const e of v.estilos || [v.no
 // o estilo do catálogo vem com emoji na frente ("🤠 Sertanejo")
 const semEmoji = (e) => String(e || "").replace(/^[^\p{L}]+/u, "").trim();
 Object.assign(POR_ESTILO, { "Romântico nacional": "romantico", "Romântico internacional": "romantico", "Reggae nacional": "reggae", "Reggae internacional": "reggae", "Infantil e desenhos": "infantil" });
-export const visualDo = (estilo) => POR_ESTILO[semEmoji(estilo)] || "padrao";
+let apelidos = {}; // tag renomeada no Admin -> nome de origem
+export const usarApelidos = (a) => { apelidos = a || {}; };
+export const visualDo = (estilo) => POR_ESTILO[semEmoji(estilo)] || POR_ESTILO[semEmoji(apelidos[estilo])] || "padrao";
 
 const LENTES = {
   escuros: (x) => bola(x, 42, 23.3, "#15161f") + traco(`M${x - 13} 34Q${x - 8} 27 ${x} 26`, "#ffffff90", 4),
