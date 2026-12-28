@@ -962,6 +962,8 @@ body.modo-palco .qr-canto[data-canto^="sup"] .mascote { order: 1; }
 
 /* Admin → Palcos: palco temporário, detalhes e histórico (só no site) */
 .palcos-lista > .item { flex-wrap: wrap; }
+.pal-mais { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 10px; }
+.pal-mais small { color: var(--apagado); }
 .pal-det { flex: 1 1 100%; padding-top: 10px; border-top: 1px solid var(--borda); overflow-wrap: anywhere; }
 .pal-det dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0 0 10px; }
 .pal-det dt { color: var(--apagado); }

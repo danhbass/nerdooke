@@ -20,7 +20,7 @@
   <button data-aba="tela-palco">🎬 Palco <span id="aba-fila-cont" class="bolha escondido" title="Pessoas na fila"></span> <span id="aba-palco-luz" class="luz" title="Janela do palco"></span></button>
   <button data-aba="tela-admin" id="aba-admin">⚙ Admin</button>
 </nav>
-<div id="palco-emprestado" class="palco-emprestado escondido">🎤 <b id="pe-nome"></b> · vale até <span id="pe-ate"></span> · <b id="pe-resta"></b><span id="pe-dica">. Clique em <b>Abrir palco</b> e leve a janela para a TV.</span><span id="pe-fim" class="escondido">. Para continuar depois disso, peça um link novo a quem criou o palco.</span></div>
+<div id="palco-emprestado" class="palco-emprestado escondido">🎤 <b id="pe-nome"></b> · vale até <span id="pe-ate"></span> · <b id="pe-resta"></b><span id="pe-dica">. Clique em <b>Abrir palco</b> e leve a janela para a TV.</span><span id="pe-fim" class="escondido">. Para continuar depois disso, peça mais prazo a quem criou o palco: o link continua o mesmo.</span></div>
 <div id="mini-player" class="mini-player escondido">
   <span class="mini-texto">🎵 Tocando agora: <b id="mini-titulo"></b></span>
   <button id="mini-voltar" class="btn btn-primario">Voltar ao palco</button>
@@ -401,7 +401,7 @@
   <div class="cfg-pagina">
     <section class="cfg-secao">
       <h4>🎁 Criar palco temporário</h4>
-      <small class="aviso-fino">Cria um link só desse palco, para mandar a uma pessoa. Ela abre o palco sem a sua senha, com fila e QR code próprios. Não vê o Admin nem mexe nas suas configurações. No fim do prazo, o link para sozinho.</small>
+      <small class="aviso-fino">Cria um link só desse palco, para mandar a uma pessoa. Ela abre o palco sem a sua senha, com fila e QR code próprios. Não vê o Admin nem mexe nas suas configurações. No fim do prazo, o link para sozinho; antes disso, dá para estender.</small>
       <form id="emp-form" class="emp-form">
         <input id="emp-nome" class="cfg-input" maxlength="60" placeholder="Nome da pessoa ou da festa (ex.: Ana)" aria-label="Nome da pessoa ou da festa" required>
         <span id="emp-dias" class="emp-dias" role="group" aria-label="Validade">

@@ -93,7 +93,8 @@ export function conviteValido(texto) {
 }
 
 // ---------------------------------------------------------------- palco para outra pessoa (link assinado)
-// O admin cria; quem recebe abre o palco sem login. O link só vale para aquela sala e vence sozinho
+// O admin cria; quem recebe abre o palco sem login. O link só vale para aquela sala. Quem diz até quando é
+// o banco (acharSala, no desktop.js), não a data escrita no link: assim o prazo pode ser estendido sem trocar o link. Ele vence sozinho
 // (ou antes, se for finalizado em Admin → Palcos).
 export const DIAS_PALCO = [0.25, 1, 3, 7]; // 0,25 = 6 horas
 export function tokenPalco(sala, exp, nome) {
@@ -108,7 +109,7 @@ export function palcoValido(texto) {
   try {
     const [sala, exp, n, sig] = String(texto || "").split(".");
     if (!/^[A-Za-z0-9_-]{20}$/.test(sala) || !/^\d+$/.test(exp) || !/^[A-Za-z0-9_-]{0,400}$/.test(n) || !sig) return null;
-    if (!iguais(sig, assinar(`palco|${sala}|${exp}|${n}`)) || Number(exp) < Date.now()) return null;
+    if (!iguais(sig, assinar(`palco|${sala}|${exp}|${n}`))) return null;
     return { sala, exp: Number(exp), nome: Buffer.from(n, "base64url").toString() };
   } catch { return null; }
 }

@@ -10,11 +10,11 @@ import crypto from "node:crypto";
 import zlib from "node:zlib";
 import { DIAS_PALCO, Erro, convite, conviteValido, cookieSessao, corpo, criarSessao, ehAdmin, json, lerCookie, linkPalco, novaSala, palcoValido, postSeguro, rota, sessao, tokenPalco } from "./_comum.js";
 import { arquivo, dados, faixa, lerJSON, marca, pedaco, temDrive, texto, venceEm } from "./_drive.js";
-import { apagarHistorico, detalhes, palcoVivo, redis, registrarMusica, registrarPalco, temRegistro } from "./_registro.js";
+import { apagarHistorico, detalhes, palcoVivo, redis, registrarMusica, registrarPalco, registrarPrazo, temRegistro } from "./_registro.js";
 import { buscarApi, buscarGratis } from "./_busca.js";
 import SUGESTOES from "./_sugestoes.js";
 
-const MAX_POR_PESSOA = 3, MAX_FILA = 100, DIA = 864e5;
+const MAX_POR_PESSOA = 3, MAX_FILA = 100, DIA = 864e5, MAX_PRAZO = 30 * DIA;
 const PADRAO = { nota_ativa: true, tamanho_letra: 100, atraso_som: 0, voz_guia: false, volume_guia: 35, qr_canto: "inf-dir", qr_tamanho: 120,
   qr_mostrar: true, tema: "noite", mascote_estilo: true, mascote_desligados: [] };
 const ler = (t, vazio) => { try { return JSON.parse(t) ?? vazio; } catch { return vazio; } };
@@ -27,7 +27,7 @@ const ehVideo = (id) => /^[A-Za-z0-9_-]{11}$/.test(id || "");
 // Cada vez que o admin abre o palco nasce uma sala dele, com link de 24 horas; todas dividem a mesma fila, para quem já
 // leu o QR code não perder o lugar se o palco for fechado e aberto de novo. A mais nova é a "atual" (o QR do controle).
 // o do admin vale as 24 h do palco; o de um emprestado (que dura até 7 dias) vale de 18 a 24 h e muda a cada 6 h
-const conviteDaSala = (p) => convite(p.sala, p.meu || p.dono ? p.exp : Math.min(Math.ceil(Date.now() / DIA * 4) * DIA / 4 + DIA * 3 / 4, p.exp));
+const conviteDaSala = (p) => convite(p.sala, p.meu || p.dono ? p.exp : Math.ceil(Date.now() / DIA * 4) * DIA / 4 + DIA * 3 / 4); // passa do fim do palco sem problema: o acharSala confere o prazo
 
 // os palcos que valem, do admin e emprestados (lidos no máximo a cada 5 s por servidor)
 let salasLidas = null;
@@ -429,6 +429,20 @@ async function post(req, res, r, cx) {
     await Promise.all(fim.map((p) => registrarPalco(p.sala, { nome: p.nome, tipo: p.meu ? "admin" : "emprestado", exp: Date.now() - 1, fim: Date.now() })));
     salasLidas = null;
     return json(res, 200, { ok: true });
+  }
+  if (cx.dono && r === "palcos/estender") { // mais prazo para um palco temporário: o link, o QR code e a fila continuam os mesmos
+    if (!DIAS_PALCO.includes(d.dias)) throw new Erro(400, "prazo inválido");
+    salasLidas = null;
+    const p = (await lerSalas()).por.get(String(d.sala || ""));
+    if (!p) throw new Erro(404, "Este palco já venceu ou foi finalizado. Crie um novo.");
+    if (p.meu) throw new Erro(400, "Só dá para estender um palco temporário.");
+    const exp = p.exp + d.dias * DIA;
+    if (exp > Date.now() + MAX_PRAZO) throw new Erro(400, "Um palco temporário pode valer no máximo 30 dias a partir de hoje.");
+    const seg = String(Math.ceil((exp - Date.now() + DIA) / 1000)); // a fila e os ajustes guardados duram junto
+    await redis([["HSET", "nd:palcos", p.sala, JSON.stringify({ ...p, exp })], ...POR_SALA.filter((n) => n !== "agora" && n !== "vez").map((n) => ["EXPIRE", chaveDe(p.sala, n), seg])]);
+    await registrarPrazo(p.sala, exp);
+    salasLidas = null;
+    return json(res, 200, { ok: true, exp });
   }
   if (cx.dono && r === "historico/apagar") {
     if (d.todos !== true && !ehSala(d.sala)) throw new Erro(400, "palco inválido");

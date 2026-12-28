@@ -2,7 +2,7 @@
 // Sem as variáveis do Upstash, nada é guardado e o resto do nerdookê funciona igual.
 // Chaves (todas vencem em 400 dias sem uso):
 //   nk:palcos        ZSET  sala → quando foi criado (ms)
-//   nk:p:<sala>      HASH  nome, tipo (admin | emprestado), criado, exp, ate (validade ao criar), fim (finalizado pelo admin), aberto, visto, musicas
+//   nk:p:<sala>      HASH  nome, tipo (admin | emprestado), criado, exp, ate (validade ao criar), fim (finalizado pelo admin), estendido (vezes), aberto, visto, musicas
 //   nk:t:<sala>      LIST  últimas 500 músicas tocadas: {i: vídeo, t: título, q: quando}
 const URL_ = () => (process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || "").replace(/\/$/, "");
 const TOKEN = () => process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || "";
@@ -32,6 +32,8 @@ export function registrarPalco(sala, { nome, tipo, exp, fim }) {
   ]));
 }
 
+export const registrarPrazo = (sala, exp) => semFalhar(redis([["HSET", `nk:p:${sala}`, "exp", exp, "ate", exp], ["HINCRBY", `nk:p:${sala}`, "estendido", 1]]));
+
 export function palcoVivo(sala, primeiraVez = false) {
   const k = `nk:p:${sala}`, agora = Date.now();
   const cmds = [["HSET", k, "visto", agora], ["EXPIRE", k, VIDA]];
@@ -60,7 +62,7 @@ const hash = (lista) => { const o = {}; for (let i = 0; i < (lista || []).length
 
 const doPalco = (sala, lista, agora = Date.now()) => {
   const h = hash(lista), n = (k) => Number(h[k] || 0) || null, visto = n("visto"), exp = n("exp");
-  return { sala, nome: h.nome || "", tipo: h.tipo || "?", criado: n("criado") || 0, exp, ate: n("ate"), fim: n("fim"), aberto: n("aberto"), visto,
+  return { sala, nome: h.nome || "", tipo: h.tipo || "?", criado: n("criado") || 0, exp, ate: n("ate"), fim: n("fim"), estendido: n("estendido") || 0, aberto: n("aberto"), visto,
     aoVivo: agora - (visto || 0) < 3 * 60e3, vencido: Boolean(exp && exp < agora), musicas: n("musicas") || 0 };
 };
 

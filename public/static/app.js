@@ -3019,6 +3019,7 @@ function detalhesPalco({ palco: p, tocadas, fila, agora }) {
     ["Situação", p.vencido ? (p.fim ? "Finalizado por você" : "Encerrado") : p.aoVivo ? "🟢 Ligado agora" : p.aberto ? "Desligado (o link ainda vale)" : "Ainda não foi aberto"],
     ["Criado em", quandoFoi(p.criado)],
     p.vencido ? [p.fim ? "Finalizado em" : "Encerrou em", quandoFoi(p.fim || p.exp)] : ["Vale até", `${quandoFoi(p.exp)} (faltam ${duracaoDe(p.exp - Date.now())})`],
+    p.estendido > 0 && ["Prazo estendido", `${p.estendido} ${p.estendido === 1 ? "vez" : "vezes"}`],
     p.fim && p.ate > p.fim && ["Valeria até", quandoFoi(p.ate)],
     ["Aberto pela 1ª vez", p.aberto ? quandoFoi(p.aberto) : "Nunca"],
     p.aberto && ["Último sinal", `${quandoFoi(p.visto)}${p.visto - p.aberto > 6e4 ? ` (${duracaoDe(p.visto - p.aberto)} depois de aberto)` : ""}`],
@@ -3050,7 +3051,7 @@ async function carregarSalas() {
 function desenharPalcos() {
   $("#emp-lista").innerHTML = empLista.map((p) => `<li class="item" data-sala="${p.sala}"><div class="info"><div class="titulo">${p.meu ? "🎬 Seu palco" : "🎁 " + esc(p.nome)}</div>
     <div class="artista">${p.meu ? "aberto" : "temporário, criado"} em ${quandoFoi(p.criado)} · vale até ${quandoFoi(p.exp)}${p.atual ? " · <b>o mais novo</b>" : ""}</div></div>
-    <div class="acoes-item"><button class="btn btn-pequeno" data-det="${p.sala}" aria-expanded="false">▾ Detalhes</button><button class="btn btn-pequeno" data-ver="${p.sala}">🔗 Link</button><button class="btn btn-pequeno" data-fim="${p.sala}">⏹ Finalizar</button></div><div class="pal-det escondido">Carregando…</div></li>`).join("")
+    <div class="acoes-item"><button class="btn btn-pequeno" data-det="${p.sala}" aria-expanded="false">▾ Detalhes</button>${p.meu ? "" : `<button class="btn btn-pequeno" data-mais="${p.sala}" aria-expanded="false">⏱ Estender</button>`}<button class="btn btn-pequeno" data-ver="${p.sala}">🔗 Link</button><button class="btn btn-pequeno" data-fim="${p.sala}">⏹ Finalizar</button></div>${p.meu ? "" : `<div class="pal-mais escondido">Somar ao prazo: ${[[0.25, "+6 horas"], [1, "+1 dia"], [3, "+3 dias"], [7, "+7 dias"]].map(([n, t]) => `<button class="btn btn-pequeno" data-somar="${n}">${t}</button>`).join("")}<small>O link, o QR code e a fila continuam os mesmos.</small></div>`}<div class="pal-det escondido">Carregando…</div></li>`).join("")
     || `<li class="aviso-fino">Nenhum palco valendo agora. Ao abrir o palco, ele aparece aqui.</li>`;
   for (const li of document.querySelectorAll("#emp-lista [data-sala]")) if (empAbertos.has(li.dataset.sala)) mostrarDetalhes(li);
 }
@@ -3083,8 +3084,19 @@ $("#emp-copiar").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText($("#emp-link").value); toast("Link copiado"); } catch { $("#emp-link").select(); }
 });
 $("#emp-lista").addEventListener("click", async (ev) => {
-  const b = ev.target.closest("button"), p = empLista.find((x) => x.sala === (b?.dataset.ver || b?.dataset.fim || b?.dataset.det));
+  const b = ev.target.closest("button"), li = b?.closest("li"), p = empLista.find((x) => x.sala === li?.dataset.sala);
   if (!p) return;
+  if (b.dataset.mais) return b.setAttribute("aria-expanded", !li.querySelector(".pal-mais").classList.toggle("escondido"));
+  if (b.dataset.somar) {
+    const botoes = li.querySelectorAll("[data-somar]");
+    botoes.forEach((x) => { x.disabled = true; }); // dois cliques não somam duas vezes
+    try {
+      const r = await api("/api/palcos/estender", { corpo: { sala: p.sala, dias: Number(b.dataset.somar) } });
+      toast(`${p.nome}: vale até ${quandoFoi(r.exp)}`, 5000);
+      await carregarSalas();
+    } catch (e) { toast(e.message, 5000); botoes.forEach((x) => { x.disabled = false; }); }
+    return;
+  }
   if (b.dataset.det) { if (!empAbertos.delete(p.sala)) empAbertos.add(p.sala); return mostrarDetalhes(b.closest("li")); }
   if (b.dataset.ver) return mostrarLinkPalco(p);
   const ultimo = p.meu && empLista.filter((x) => x.meu).length === 1;
