@@ -976,3 +976,24 @@ body.modo-palco .qr-canto[data-canto^="sup"] .mascote { order: 1; }
 .web #rc-yt-baixar { display: none !important; }
 #painel-site h4 { display: flex; align-items: center; gap: 6px; }
 #site-progresso { height: 100%; border-radius: inherit; background: var(--ok); transition: width .5s; }
+
+/* Salas: Nova sala, palco emprestado e histórico (só no site) */
+.emp-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+.emp-form .cfg-input { flex: 1 1 220px; }
+.emp-dias { display: flex; gap: 6px; }
+.emp-res { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; padding: 10px 12px; background: var(--linha); border-radius: 12px; }
+.emp-res.escondido { display: none; }
+.emp-res small, .emp-res .cfg-input { flex: 1 1 100%; }
+.hist-corpo { color: var(--apagado); }
+.hist-palco { padding: 10px 12px; background: var(--linha); border-radius: 12px; margin-top: 8px; }
+.hist-palco summary { cursor: pointer; color: var(--texto); }
+.hist-palco small { color: var(--apagado); }
+.palco-emprestado { padding: 10px 20px; background: var(--painel); border-bottom: 1px solid var(--borda); }
+.palco-emprestado.escondido, body.emprestado #aba-admin { display: none; }
+.palco-vencido { position: fixed; inset: 0; z-index: 9999; background: var(--fundo); display: grid; place-content: center; justify-items: center; text-align: center; padding: 20px; }
+.palco-vencido img { width: 240px; }
+.palcos-lista { margin: 10px 0; }
+.palcos-lista .artista b { color: var(--destaque); }
+.palcos-lista .artista { white-space: normal; }
+#emp-whats { color: inherit; text-decoration: none; }
+.palco-vencido .btn { margin-top: 8px; cursor: pointer; }

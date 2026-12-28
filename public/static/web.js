@@ -9,9 +9,21 @@ if (WEB) document.documentElement.classList.add("web");
 if (WEB && location.pathname.startsWith("/celular") && location.hash.length > 20) {
   try { localStorage.setItem("convite", location.hash.slice(1)); } catch { /* sem localStorage */ }
 }
+// palco emprestado: o link que o admin criou é /#p=<código>. Ele fica no endereço (recarregar não perde) e vai também num
+// cookie, porque o <video> não manda cabeçalho.
+const NO_CELULAR = location.pathname.startsWith("/celular");
+export const PALCO = (WEB && !NO_CELULAR && /^#p=([\w.-]{40,700})$/.exec(location.hash)?.[1]) || "";
+if (PALCO) document.cookie = `palco=${PALCO}; path=/; SameSite=Strict${location.protocol === "https:" ? "; Secure" : ""}`;
+if (WEB && !NO_CELULAR) addEventListener("hashchange", () => { if (location.hash.startsWith("#p=")) location.reload(); });
+
+// a janela do palco do admin guarda qual sala é a dela: recarregar não gera outro link
+export const minhaSala = () => (WEB && !NO_CELULAR && sessionStorage.getItem("sala")) || "";
+export const guardarSala = (s) => (s ? sessionStorage.setItem("sala", s) : sessionStorage.removeItem("sala"));
+
 export const cabecalhos = () => {
   if (!WEB) return {};
-  const c = localStorage.getItem("convite") || (location.pathname.startsWith("/celular") ? location.hash.slice(1) : "");
+  if (!NO_CELULAR) return PALCO ? { "X-Palco": PALCO } : minhaSala() ? { "X-Sala": minhaSala() } : {};
+  const c = localStorage.getItem("convite") || location.hash.slice(1);
   return c && /^[\x21-\x7e]+$/.test(c) ? { "X-Convite": c } : {};
 };
 

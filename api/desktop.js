@@ -2,13 +2,15 @@
 // guardando a fila, as configurações e o que está tocando no Upstash (chaves "nd:"). O vercel.json manda para cá todo
 // /api/ que não é do compacto. Quem é quem:
 //   admin     = sessão do /login (controle, palco e Admin)
+//   emprestado = link de palco criado pelo admin (cabeçalho X-Palco): controle e palco, só da sala dele, até vencer
 //   convidado = convite do QR code (cabeçalho X-Convite): catálogo, prévias, fila e o controle da própria vez
+// Cada sala tem a sua fila. A do admin usa as chaves "nd:fila", "nd:vez"…; a de um palco emprestado, "nd:p:<sala>:fila"…
 // Baixar, tirar a voz, importar e editar músicas continuam só no computador (o drive.py traz o resultado para cá).
 import crypto from "node:crypto";
 import zlib from "node:zlib";
-import { Erro, convite, conviteValido, cookieSessao, corpo, ehAdmin, json, postSeguro, rota } from "./_comum.js";
+import { DIAS_PALCO, Erro, convite, conviteValido, cookieSessao, corpo, criarSessao, EMAIL_ADMIN, ehAdmin, fimSessao, json, lerCookie, linkPalco, novaSala, palcoValido, postSeguro, rota, tokenPalco } from "./_comum.js";
 import { arquivo, dados, faixa, lerJSON, marca, pedaco, temDrive, texto } from "./_drive.js";
-import { redis, temRegistro } from "./_registro.js";
+import { palcoVivo, redis, registrarMusica, registrarPalco, temRegistro } from "./_registro.js";
 import { buscarApi, buscarGratis } from "./busca.js";
 import SUGESTOES from "./_sugestoes.js";
 
@@ -20,23 +22,90 @@ const numero = (v, min, max) => { const n = Math.round(Number(v)); if (!Number.i
 const limpo = (t, n) => (typeof t === "string" ? t.replace(/\s+/g, " ").trim().slice(0, n) : "");
 const ehVideo = (id) => /^[A-Za-z0-9_-]{11}$/.test(id || "");
 
-// a sala da versão nova é uma só; o nome dela sai do SEGREDO (trocar o SEGREDO invalida os QR codes antigos)
-const SALA = () => crypto.createHmac("sha256", process.env.SEGREDO || "").update("nerdooke|sala-do-desktop").digest("base64url").slice(0, 20);
-const conviteDoDia = () => convite(SALA(), Math.ceil(Date.now() / DIA) * DIA + 5 * DIA).convite; // o mesmo o dia todo: o QR não pisca
+// ---------------------------------------------------------------- salas
+// Cada vez que o admin abre o palco nasce uma sala dele, com link de 24 horas; todas dividem a mesma fila, para quem já
+// leu o QR code não perder o lugar se o palco for fechado e aberto de novo. A mais nova é a "atual" (o QR do controle).
+// o do admin vale as 24 h do palco; o de um emprestado (que dura até 7 dias) vale de 18 a 24 h e muda a cada 6 h
+const conviteDaSala = (p) => convite(p.sala, p.meu || p.dono ? p.exp : Math.min(Math.ceil(Date.now() / DIA * 4) * DIA / 4 + DIA * 3 / 4, p.exp)).convite;
 
-async function lerConfig() {
-  return { ...PADRAO, ...ler((await redis([["GET", "nd:config"]]))[0], {}) };
+// os palcos que valem, do admin e emprestados (lidos no máximo a cada 5 s por servidor)
+let salasLidas = null;
+function lerSalas(jaLidas) {
+  if (!salasLidas || salasLidas.ate < Date.now() || salasLidas.p === jaLidas) {
+    const p = redis([["HVALS", "nd:palcos"]]).then(([v]) => {
+      const todas = (v || []).map((x) => ler(x, null)).filter((x) => x && x.exp > Date.now()).sort((a, b) => b.criado - a.criado);
+      return { por: new Map(todas.map((x) => [x.sala, x])), atual: todas.find((x) => x.meu) || null };
+    });
+    salasLidas = { ate: Date.now() + 5000, p };
+    p.catch(() => { salasLidas = null; });
+  }
+  return salasLidas.p;
+}
+// não achou: outro servidor pode ter acabado de criar esta sala, então lê de novo antes de recusar
+async function acharSala(id) {
+  if (!id) return null;
+  const lidas = lerSalas();
+  return (await lidas).por.get(id) || (await lerSalas(lidas)).por.get(id) || null;
+}
+const POR_SALA = ["fila", "vez", "agora", "cmd", "seq", "config", "tons", "sinc", "dueto"];
+const chaveDe = (sala, n) => `nd:p:${sala}:${n}`;
+// quem está pedindo → { dono: é o admin, opera: controla o palco (admin ou emprestado), sala, k: nome da chave no banco }
+async function quemPede(req, r) {
+  const doAdmin = (p, x) => ({ ...x, sala: p?.sala || null, exp: p?.exp, k: (n) => `nd:${n}` });
+  const daSala = (p, x) => ({ ...x, sala: p.sala, exp: p.exp, nome: p.nome, emprestado: true, k: (n) => chaveDe(p.sala, n) });
+  const emprestado = async (t) => { const p = await acharSala(palcoValido(t)?.sala); return p && !p.meu ? daSala(p, { opera: true }) : null; };
+  if (req.headers["x-palco"]) {
+    const c = await emprestado(req.headers["x-palco"]);
+    if (!c) throw new Erro(401, "Este palco venceu ou foi finalizado. Peça um link novo a quem criou.");
+    return c;
+  }
+  const p = await acharSala(conviteValido(req.headers["x-convite"]));
+  if (p && !p.meu) return daSala(p, {}); // antes do admin: ele também pode ser convidado na festa de outra pessoa
+  if (ehAdmin(req)) {
+    const x = req.headers["x-sala"], minha = /^[A-Za-z0-9_-]{20}$/.test(x || "") ? await acharSala(x) : null; // a janela do palco diz qual é a dela
+    return doAdmin(minha?.meu ? minha : (await lerSalas()).atual, { dono: true, opera: true });
+  }
+  if (p) return doAdmin(p, {});
+  if (req.method === "GET" && /^(video|sons)\//.test(r)) return emprestado(lerCookie(req, "palco")); // <video> não manda cabeçalho
+  return null;
+}
+async function guardarSala(p) {
+  const velhas = ((await redis([["HVALS", "nd:palcos"]]))[0] || []).map((x) => ler(x, null)).filter((x) => x && x.exp < Date.now());
+  await redis([["HSET", "nd:palcos", p.sala, JSON.stringify(p)], ...velhas.map((x) => ["HDEL", "nd:palcos", x.sala])]);
+  await registrarPalco(p.sala, { nome: p.nome, tipo: p.meu ? "admin" : "emprestado", exp: p.exp });
+  salasLidas = null;
+}
+// grava; o que é de um palco emprestado some do banco um dia depois de ele vencer
+function gravar(cx, cmds) {
+  if (!cx.emprestado) return redis(cmds);
+  const seg = String(Math.ceil((cx.exp - Date.now() + DIA) / 1000)), pre = chaveDe(cx.sala, "");
+  const ks = new Set(cmds.filter((c) => /^(SET|HSET|RPUSH|INCR)$/.test(c[0]) && !c.includes("EX") && c[1].startsWith(pre)).map((c) => c[1]));
+  return redis([...cmds, ...[...ks].map((k) => ["EXPIRE", k, seg])]);
+}
+
+// as configurações e os ajustes de um palco emprestado partem dos do admin, mas o que muda lá fica só lá
+async function lerConfig(cx) {
+  const [a, b] = await redis([["GET", "nd:config"], ...(cx.emprestado ? [["GET", cx.k("config")]] : [])]);
+  return { ...PADRAO, ...ler(a, {}), ...ler(b, {}) };
+}
+async function lerAjuste(cx, nome, id) {
+  const [a, b] = await redis([["HGET", `nd:${nome}`, id], ...(cx.emprestado ? [["HGET", cx.k(nome), id]] : [])]);
+  return b ?? a ?? null;
 }
 // Fila, o que toca, a vez e as configurações: todos os celulares perguntam isto a toda hora. Um mesmo servidor
 // responde a todos com a leitura do último 1,5 s, para caber no plano gratuito do Upstash.
-let estadoLido = null;
-function lerEstado() {
-  if (!estadoLido || estadoLido.ate < Date.now()) {
-    const p = redis([["HVALS", "nd:fila"], ["MGET", "nd:agora", "nd:vez", "nd:config"]]).then(([vals, m]) => [vals, ...(m || [])]);
-    estadoLido = { ate: Date.now() + 1500, p };
-    p.catch(() => { estadoLido = null; });
+const estadoLido = new Map(); // sala → { ate, p }
+function lerEstado(cx) {
+  const id = cx.k("fila"); // as salas do admin dividem a fila
+  let e = estadoLido.get(id);
+  if (!e || e.ate < Date.now()) {
+    if (estadoLido.size > 50) estadoLido.clear();
+    const p = redis([["HVALS", cx.k("fila")], ["MGET", cx.k("agora"), cx.k("vez"), cx.k("config"), "nd:config"]]).then(([vals, m]) => [vals, ...(m || [])]);
+    e = { ate: Date.now() + 1500, p };
+    estadoLido.set(id, e);
+    p.catch(() => estadoLido.delete(id));
   }
-  return estadoLido.p;
+  return e.p;
 }
 const emOrdem = (vals) => (vals || []).map((x) => ler(x, null)).filter(Boolean).sort((a, b) => a.ordem - b.ordem);
 const publico = ({ dono, ordem, ...x }) => x; // o código do celular não sai daqui
@@ -55,8 +124,8 @@ async function musica(id) {
 const ajuste = (mapa, id, base) => { const a = ler(mapa?.[id], null); return a && a.base === base ? a.v : base; };
 const emMapa = (r) => (Array.isArray(r) ? Object.fromEntries(Array.from({ length: r.length / 2 }, (_, i) => [r[2 * i], r[2 * i + 1]])) : r || {});
 
-async function letraDe(id) {
-  const [l, [sinc, dueto]] = await Promise.all([arquivo(id, "letra").then(lerJSON), redis([["HGET", "nd:sinc", id], ["HGET", "nd:dueto", id]]).then((r) => (r.length ? r : [null, null]))]);
+async function letraDe(cx, id) {
+  const [l, [sinc, dueto]] = await Promise.all([arquivo(id, "letra").then(lerJSON), Promise.all([lerAjuste(cx, "sinc", id), lerAjuste(cx, "dueto", id)])]);
   const antes = Number(l.letra.offset || 0), agora = Number(ajuste({ [id]: sinc }, id, antes)), d = agora - antes;
   l.letra.offset = agora;
   if (dueto) l.letra.dueto = ler(dueto, l.letra.dueto);
@@ -120,24 +189,24 @@ function compactado(res, texto_, etag) {
   res.end(zlib.gzipSync(texto_, { level: 6 }));
 }
 
-async function get(req, res, r, q, admin) {
+async function get(req, res, r, q, cx) {
+  const admin = cx.opera;
   let m;
-  if (r === "admin/eu") return json(res, 200, { local: false, admin, senha: true, web: true });
   if (r === "status") {
-    const c = await lerConfig();
+    const c = await lerConfig(cx);
     return json(res, 200, { ...c, web: true, demucs: false, nota: true, ytdlp: false, youtube_api_key: false, permitir_download_youtube: false,
       pasta_musicas: "Google Drive", endereco_celular: `https://${req.headers.host}/celular`, fundos: 0 });
   }
   if (r === "fila") {
-    const [vals, a, v, c] = await lerEstado();
+    const [vals, a, v, c, ca] = await lerEstado(cx);
     const agora = ler(a, {}), esquema = /^(localhost|127\.)/.test(req.headers.host) ? "http" : "https";
-    const { contada, ...mostrar } = agora;
-    return json(res, 200, { fila: emOrdem(vals).map(publico), tema: ler(c, {}).tema || "noite", agora: vivo(agora) ? mostrar : {},
+    const { contada, chave, desde, registrado, yt, ...mostrar } = agora;
+    return json(res, 200, { fila: emOrdem(vals).map(publico), tema: ler(c, {}).tema || ler(ca, {}).tema || "noite", agora: vivo(agora) ? mostrar : {},
       minha_vez: minhaVez(donoDe(req), ler(v, {}), agora), pode_baixar: false,
-      endereco: admin ? `${esquema}://${req.headers.host}/celular#${conviteDoDia()}` : "" });
+      endereco: admin && cx.sala ? `${esquema}://${req.headers.host}/celular#${conviteDaSala(cx)}` : "", ...(cx.dono ? { sala: cx.sala } : {}) });
   }
   if (r === "catalogo") {
-    const t = emMapa((await redis([["HGETALL", "nd:tons"]]))[0]);
+    const t = Object.assign({}, ...(await redis([["HGETALL", "nd:tons"], ...(cx.emprestado ? [["HGETALL", cx.k("tons")]] : [])])).map(emMapa));
     const etag = `"${(await marca("catalogo.json")).slice(0, 16)}-${crypto.createHash("md5").update(JSON.stringify(t)).digest("hex").slice(0, 10)}"`;
     if ((req.headers["if-none-match"] || "").replace(/^W\//, "") === etag) { res.statusCode = 304; res.setHeader("ETag", etag); res.setHeader("Cache-Control", "private, no-cache"); return res.end(); }
     if (!Object.keys(t).length) return compactado(res, (await texto("catalogo.json"))?.texto || "[]", etag);
@@ -153,12 +222,12 @@ async function get(req, res, r, q, admin) {
     return json(res, 200, { categorias: [mais, ...SUGESTOES.categorias], vezes: Object.fromEntries(Object.entries(h).map(([id, x]) => [id, x.vezes])) });
   }
   if ((m = /^previa\/([0-9a-f]{12})$/.exec(r))) {
-    const [x, l, [t]] = await Promise.all([musica(m[1]), letraDe(m[1]), redis([["HGET", "nd:tons", m[1]]]).then((v) => (v.length ? v : [null]))]);
+    const [x, l, t] = await Promise.all([musica(m[1]), letraDe(cx, m[1]), lerAjuste(cx, "tons", m[1])]);
     return json(res, 200, { ...l.previa, tom: ajuste({ [x.id]: t }, x.id, x.tom) });
   }
-  if ((m = /^letra\/([0-9a-f]{12})$/.exec(r))) return json(res, 200, (await letraDe(m[1])).letra);
+  if ((m = /^letra\/([0-9a-f]{12})$/.exec(r))) return json(res, 200, (await letraDe(cx, m[1])).letra);
   if ((m = /^tom\/([0-9a-f]{12})$/.exec(r))) {
-    const [x, [t]] = await Promise.all([musica(m[1]), redis([["HGET", "nd:tons", m[1]]]).then((v) => (v.length ? v : [null]))]);
+    const [x, t] = await Promise.all([musica(m[1]), lerAjuste(cx, "tons", m[1])]);
     return json(res, 200, { tom: ajuste({ [x.id]: t }, x.id, x.tom) });
   }
   if ((m = /^trecho\/([0-9a-f]{12})$/.exec(r))) {
@@ -192,25 +261,30 @@ async function get(req, res, r, q, admin) {
   }
   if ((m = /^sons\/([a-z-]{3,30}\.(?:mp3|ogg|wav))$/.exec(r))) return bytes(res, (await pedaco(await arquivo("sons", m[1]), 0)).dados, m[1].endsWith("mp3") ? "audio/mpeg" : "audio/ogg");
   if (r === "comandos") {
-    const desde = Number(q.get("desde") ?? -1), [n] = await redis([["GET", "nd:seq"]]), ultimo = Number(n) || 0;
-    const lista = desde >= 0 && ultimo > desde ? (await redis([["LRANGE", "nd:cmd", "-50", "-1"]]))[0].map((x) => ler(x, null)).filter((c) => c && c.seq > desde).sort((a, b) => a.seq - b.seq) : [];
+    const desde = Number(q.get("desde") ?? -1), [n] = await redis([["GET", cx.k("seq")]]), ultimo = Number(n) || 0;
+    const lista = desde >= 0 && ultimo > desde ? (await redis([["LRANGE", cx.k("cmd"), "-50", "-1"]]))[0].map((x) => ler(x, null)).filter((c) => c && c.seq > desde).sort((a, b) => a.seq - b.seq) : [];
     return json(res, 200, { ultimo, lista });
   }
-  if (r === "config") return json(res, 200, { ...(await lerConfig()), youtube_api_key: "", permitir_download_youtube: false, senha_admin: true });
+  if (r === "palcos" && cx.dono) { // do admin: o link é o convite do QR code; emprestado: o link abre o palco
+    const { por, atual } = await lerSalas();
+    return json(res, 200, [...por.values()].map((p) => (p.meu ? { ...p, atual: p === atual, convite: conviteDaSala(p) } : { ...p, token: tokenPalco(p.sala, p.exp, p.nome) })));
+  }
+  if (r === "config") return json(res, 200, { ...(await lerConfig(cx)), youtube_api_key: "", permitir_download_youtube: false, senha_admin: true });
   if (r === "fundos" || r === "gravacoes") return json(res, 200, []);
   if (r === "tarefas") return json(res, 200, {});
   if (r === "nota/fila") return json(res, 200, { pausada: false, seg_voz: null, seg_melodia: null, seg_cantar: null });
   throw new Erro(404, "isto só existe no computador do nerdookê");
 }
 
-async function post(req, res, r, admin) {
+async function post(req, res, r, cx) {
+  const admin = cx.opera;
   postSeguro(req);
-  estadoLido = null; // quem mudou algo vê a mudança logo
+  estadoLido.delete(cx.k("fila")); // quem mudou algo vê a mudança logo
   if (r === "admin/sair") return json(res, 200, { ok: true }, { "Set-Cookie": cookieSessao(req, "", 0) });
   const d = await corpo(req), dono = donoDe(req);
   let m;
   if (r === "fila/adicionar") {
-    const fila = emOrdem((await redis([["HVALS", "nd:fila"]]))[0]);
+    const fila = emOrdem((await redis([["HVALS", cx.k("fila")]]))[0]);
     const alvo = d.musica || d.youtube?.id;
     const igual = dono && fila.find((x) => x.dono === dono && alvo && alvo === (x.musica || x.yt?.id) && Date.now() / 1000 - x.pedido < 10);
     if (igual) return json(res, 200, { ok: true, item: publico(igual), posicao: fila.indexOf(igual) + 1 }); // dois toques seguidos valem um
@@ -229,77 +303,117 @@ async function post(req, res, r, admin) {
       const yt = { id: d.youtube.id, titulo: limpo(d.youtube.titulo, 200) || "Vídeo do YouTube", canal: limpo(d.youtube.canal, 100) };
       Object.assign(it, { yt, titulo: yt.titulo, artista: yt.canal });
     } else throw new Erro(400, "escolha uma música");
-    await redis([["HSET", "nd:fila", it.uid, JSON.stringify(it)]]);
+    await gravar(cx, [["HSET", cx.k("fila"), it.uid, JSON.stringify(it)]]);
     return json(res, 200, { ok: true, item: publico(it), posicao: fila.length + 1 });
   }
   if (r === "fila/remover") {
-    const uid = String(d.uid || ""), it = ler((await redis([["HGET", "nd:fila", uid]]))[0], null);
+    const uid = String(d.uid || ""), it = ler((await redis([["HGET", cx.k("fila"), uid]]))[0], null);
     if (it && !admin && (!dono || it.dono !== dono)) throw new Erro(403, "só quem pediu (ou o palco) tira da fila");
-    if (it) await redis([["HDEL", "nd:fila", uid]]);
+    if (it) await redis([["HDEL", cx.k("fila"), uid]]);
     return json(res, 200, { ok: true });
   }
   if (r === "vez/comando") {
-    const [a, v] = await redis([["GET", "nd:agora"], ["GET", "nd:vez"]]);
+    const [a, v] = await redis([["GET", cx.k("agora")], ["GET", cx.k("vez")]]);
     if (!minhaVez(dono, ler(v, {}), ler(a, {}))) throw new Erro(403, "Só o celular de quem está cantando controla a música.");
     if (!["tom+", "tom-", "letra+", "letra-", "guia", "guia-vol", "terminar"].includes(d.acao)) throw new Erro(400, "comando desconhecido");
-    const seq = Number((await redis([["INCR", "nd:seq"]]))[0]);
-    await redis([["RPUSH", "nd:cmd", JSON.stringify({ seq, acao: d.acao, valor: typeof d.valor === "number" ? numero(d.valor, 0, 100) : null })],
-      ["LTRIM", "nd:cmd", "-50", "-1"], ...(d.acao === "terminar" ? [["DEL", "nd:vez"]] : [])]);
+    const seq = Number((await gravar(cx, [["INCR", cx.k("seq")]]))[0]);
+    await gravar(cx, [["RPUSH", cx.k("cmd"), JSON.stringify({ seq, acao: d.acao, valor: typeof d.valor === "number" ? numero(d.valor, 0, 100) : null })],
+      ["LTRIM", cx.k("cmd"), "-50", "-1"], ...(d.acao === "terminar" ? [["DEL", cx.k("vez")]] : [])]);
     return json(res, 200, { ok: true });
   }
 
   if (!admin) throw new Erro(403, "isto só pode ser feito pelo admin");
   if (r === "fila/mover") {
-    const fila = emOrdem((await redis([["HVALS", "nd:fila"]]))[0]), i = fila.findIndex((x) => x.uid === d.uid);
+    const fila = emOrdem((await redis([["HVALS", cx.k("fila")]]))[0]), i = fila.findIndex((x) => x.uid === d.uid);
     if (i < 0) throw new Erro(404, "item não está na fila");
     const [it] = fila.splice(i, 1);
     const j = Number.isInteger(d.posicao) ? Math.max(0, Math.min(fila.length, d.posicao))
       : d.para === "topo" ? 0 : d.para === "cima" ? Math.max(0, i - 1) : d.para === "fim" ? fila.length : Math.min(fila.length, i + 1);
     const antes = fila[j - 1]?.ordem, depois = fila[j]?.ordem;
     it.ordem = antes == null ? (depois ?? Date.now()) - 1000 : depois == null ? antes + 1000 : (antes + depois) / 2;
-    await redis([["HSET", "nd:fila", it.uid, JSON.stringify(it)]]);
+    await gravar(cx, [["HSET", cx.k("fila"), it.uid, JSON.stringify(it)]]);
     return json(res, 200, { ok: true });
   }
   if (r === "fila/iniciar") {
-    const uid = String(d.uid || ""), it = ler((await redis([["HGET", "nd:fila", uid]]))[0], null);
-    await redis([["HDEL", "nd:fila", uid], it ? ["SET", "nd:vez", JSON.stringify({ uid, nome: it.nome, dono: it.dono, musica: it.musica }), "EX", "21600"] : ["DEL", "nd:vez"]]);
+    const uid = String(d.uid || ""), it = ler((await redis([["HGET", cx.k("fila"), uid]]))[0], null);
+    await redis([["HDEL", cx.k("fila"), uid], it ? ["SET", cx.k("vez"), JSON.stringify({ uid, nome: it.nome, dono: it.dono, musica: it.musica }), "EX", "21600"] : ["DEL", cx.k("vez")]]);
     return json(res, 200, { ok: true, item: it && publico(it) });
   }
   if (r === "agora") {
-    const antes = ler((await redis([["GET", "nd:agora"]]))[0], {});
+    const antes = ler((await redis([["GET", cx.k("agora")]]))[0], {});
     if (!["palco", "youtube"].includes(d.tela) && ["palco", "youtube"].includes(antes.tela) && d.janela !== antes.janela && Date.now() / 1000 - antes.visto < 15) return json(res, 200, { ok: true });
-    const a = Object.fromEntries(["musica", "titulo", "artista", "cantor", "tempo", "duracao", "rodando", "tom", "sinc", "nota", "tela", "guia", "guia_vol", "guia_ok", "volume", "janela", "tamanho_letra"].map((k) => [k, d[k] ?? null]));
+    const a = Object.fromEntries(["musica", "titulo", "artista", "cantor", "tempo", "duracao", "rodando", "tom", "sinc", "nota", "tela", "guia", "guia_vol", "guia_ok", "volume", "janela", "tamanho_letra", "yt"].map((k) => [k, d[k] ?? null]));
     a.visto = Date.now() / 1000;
-    const cmds = [], cantou = a.tela === "palco" && /^[0-9a-f]{12}$/.test(a.musica || "") && a.tempo >= 30; // conta uma vez a cada vez que alguém canta
-    if (cantou && antes.contada !== a.musica) cmds.push(["HINCRBY", "nd:vezes", a.musica, "1"],
+    // conta uma vez a cada vez que alguém canta, depois de 30 s (no vídeo do YouTube, 30 s com ele aberto)
+    const doCatalogo = a.tela === "palco" && /^[0-9a-f]{12}$/.test(a.musica || "");
+    a.chave = doCatalogo ? a.musica : a.tela === "youtube" && ehVideo(a.yt) ? a.yt : null;
+    a.desde = a.chave && antes.chave === a.chave ? antes.desde : a.visto;
+    const cmds = [], cantou = Boolean(a.chave) && (doCatalogo ? a.tempo >= 30 : a.visto - a.desde >= 30), nova = cantou && antes.contada !== a.chave;
+    if (nova && doCatalogo) cmds.push(["HINCRBY", "nd:vezes", a.musica, "1"],
       ["HSET", "nd:cantadas", a.musica, JSON.stringify({ titulo: limpo(a.titulo, 200), artista: limpo(a.artista, 200), ultima: a.visto })]);
-    a.contada = cantou ? a.musica : null;
-    await redis([["SET", "nd:agora", JSON.stringify(a), "EX", "120"], ...cmds]);
-    return json(res, 200, { ok: true });
+    a.contada = cantou ? a.chave : null;
+    // histórico do Admin → Salas: o palco dá sinal uma vez por minuto, e cada música entra com o título, sem o nome de quem cantou
+    const sinal = a.visto - (antes.registrado || 0) >= 60;
+    a.registrado = sinal ? a.visto : antes.registrado;
+    const hist = cx.sala; // sem sala (palco finalizado com uma música ainda tocando), não há histórico
+    await Promise.all([redis([["SET", cx.k("agora"), JSON.stringify(a), "EX", "120"], ...cmds]),
+      hist && sinal && registrarPalco(cx.sala, { nome: cx.nome || "Palco do admin", tipo: cx.emprestado ? "emprestado" : "admin", exp: cx.exp }),
+      hist && sinal && palcoVivo(cx.sala, true),
+      hist && nova && registrarMusica(cx.sala, a.chave, [limpo(a.titulo, 80), limpo(a.artista, 40)].filter(Boolean).join(" · "))]);
+    // o login vale 24 h; com o palco aberto ele se renova, para a festa não parar no meio
+    const renova = cx.dono && a.tela !== "inicio" && fimSessao(req) - Date.now() < DIA / 2;
+    return json(res, 200, { ok: true }, renova ? { "Set-Cookie": cookieSessao(req, criarSessao(EMAIL_ADMIN)) } : {});
   }
   if ((m = /^tom\/([0-9a-f]{12})$/.exec(r))) {
     const x = await musica(m[1]), v = numero(d.tom, -12, 12);
-    await redis([v === x.tom ? ["HDEL", "nd:tons", x.id] : ["HSET", "nd:tons", x.id, JSON.stringify({ v, base: x.tom })]]);
+    await gravar(cx, [v === x.tom && cx.dono ? ["HDEL", cx.k("tons"), x.id] : ["HSET", cx.k("tons"), x.id, JSON.stringify({ v, base: x.tom })]]);
     return json(res, 200, { ok: true, tom: v });
   }
   if ((m = /^letra\/([0-9a-f]{12})$/.exec(r))) {
     if ("offset" in d) {
       const base = Number((await arquivo(m[1], "letra").then(lerJSON)).letra.offset || 0), v = Math.max(-600, Math.min(600, Number(d.offset) || 0));
-      await redis([v === base ? ["HDEL", "nd:sinc", m[1]] : ["HSET", "nd:sinc", m[1], JSON.stringify({ v, base })]]);
+      await gravar(cx, [v === base && cx.dono ? ["HDEL", cx.k("sinc"), m[1]] : ["HSET", cx.k("sinc"), m[1], JSON.stringify({ v, base })]]);
     } else if (d.dueto && typeof d.dueto === "object") {
-      await redis([["HSET", "nd:dueto", (await musica(m[1])).id, JSON.stringify(Object.fromEntries(Object.entries(d.dueto).filter(([k, v]) => /^\d{1,4}$/.test(k) && [1, 2, 3].includes(v))))]]);
+      await gravar(cx, [["HSET", cx.k("dueto"), (await musica(m[1])).id, JSON.stringify(Object.fromEntries(Object.entries(d.dueto).filter(([k, v]) => /^\d{1,4}$/.test(k) && [1, 2, 3].includes(v))))]]);
     } else throw new Erro(403, "A letra é corrigida no computador do nerdookê.");
-    return json(res, 200, (await letraDe(m[1])).letra);
+    return json(res, 200, (await letraDe(cx, m[1])).letra);
   }
   if (r === "config") {
-    const c = await lerConfig();
+    const c = cx.emprestado ? ler((await redis([["GET", cx.k("config")]]))[0], {}) : await lerConfig(cx);
     for (const k of ["nota_ativa", "voz_guia", "qr_mostrar", "mascote_estilo"]) if (k in d) c[k] = Boolean(d[k]);
     for (const [k, a, b] of [["volume_guia", 0, 100], ["qr_tamanho", 60, 320], ["atraso_som", -1000, 1500], ["tamanho_letra", 60, 200]]) if (k in d) c[k] = numero(d[k], a, b);
     if (["sup-esq", "sup-dir", "inf-esq", "inf-dir"].includes(d.qr_canto)) c.qr_canto = d.qr_canto;
     if (["noite", "tropical", "ambar"].includes(d.tema)) c.tema = d.tema;
     if (Array.isArray(d.mascote_desligados)) c.mascote_desligados = d.mascote_desligados.slice(0, 50).map((x) => String(x).slice(0, 30));
-    await redis([["SET", "nd:config", JSON.stringify(c)]]);
+    await gravar(cx, [["SET", cx.k("config"), JSON.stringify(c)]]);
     return json(res, 200, { ok: true });
+  }
+  if (cx.dono && r === "palcos/abrir") { // o admin abriu o palco: link novo, de 24 horas
+    const p = { sala: novaSala(), nome: "Palco do admin", exp: Date.now() + DIA, criado: Date.now(), meu: true };
+    await guardarSala(p);
+    return json(res, 200, { sala: p.sala, exp: p.exp });
+  }
+  if (cx.dono && r === "palcos/finalizar") { // um palco (sala) ou todos os do admin (todos)
+    salasLidas = null;
+    const { por } = await lerSalas(), meus = [...por.values()].filter((x) => x.meu);
+    const fim = d.todos === true ? meus : [por.get(String(d.sala || ""))].filter(Boolean);
+    if (!fim.length) throw new Erro(404, "Este palco já venceu ou foi finalizado.");
+    const zera = meus.length && meus.every((x) => fim.includes(x)); // acabou o último do admin: a fila dele também
+    await redis([...fim.flatMap((p) => [["HDEL", "nd:palcos", p.sala], ...(p.meu ? [] : POR_SALA.map((n) => ["DEL", chaveDe(p.sala, n)]))]),
+      ...(zera ? [["DEL", "nd:fila"], ["DEL", "nd:vez"]] : [])]);
+    await Promise.all(fim.map((p) => registrarPalco(p.sala, { nome: p.nome, tipo: p.meu ? "admin" : "emprestado", exp: Date.now() - 1 })));
+    salasLidas = null;
+    return json(res, 200, { ok: true });
+  }
+  if (cx.dono && r === "emprestados") {
+    const nome = limpo(d.nome, 60);
+    if (!nome) throw new Erro(400, "Dê um nome ao palco (ex.: Aniversário da Ana).");
+    if (!DIAS_PALCO.includes(d.dias)) throw new Erro(400, "validade inválida");
+    salasLidas = null;
+    if ([...(await lerSalas()).por.values()].filter((x) => !x.meu).length >= 20) throw new Erro(429, "Já há 20 palcos emprestados valendo. Finalize um deles antes.");
+    const p = linkPalco(nome, d.dias);
+    await guardarSala({ sala: p.sala, nome: p.nome, exp: p.exp, criado: Date.now() });
+    return json(res, 200, p);
   }
   throw new Erro(404, "isto só pode ser feito no computador do nerdookê");
 }
@@ -307,15 +421,18 @@ async function post(req, res, r, admin) {
 export default rota(async (req, res) => {
   const u = new URL(req.url, "http://x");
   const r = (u.searchParams.get("rota") || u.pathname.replace(/^\/(api|static)\//, "")).replace(/^\/+|\/+$/g, "");
-  const admin = ehAdmin(req);
-  if (r === "admin/eu") return get(req, res, r, u.searchParams, admin);
+  if (r === "admin/eu") {
+    const c = temRegistro() ? await quemPede(req, r).catch((e) => { if (e.status === 401) return null; throw e; }) : null;
+    return json(res, 200, { local: false, admin: req.headers["x-palco"] ? false : ehAdmin(req), senha: true, web: true, palco: c?.emprestado && c.opera ? { nome: c.nome, exp: c.exp } : null });
+  }
   if (r === "saude") { // aberto a todos: só diz se as ligações funcionam (para conferir depois de trocar uma chave)
     const ok = (p) => p.then(Boolean, (e) => { console.error("saude:", e.message); return false; });
-    return json(res, 200, { drive: temDrive() && await ok(marca("catalogo.json")), banco: temRegistro() && await ok(lerEstado()) });
+    return json(res, 200, { drive: temDrive() && await ok(marca("catalogo.json")), banco: temRegistro() && await ok(lerSalas()) });
   }
-  if (!admin && conviteValido(req.headers["x-convite"]) !== SALA()) throw new Erro(401, "Leia o QR code da TV de novo: este convite não vale mais.");
-  if (!temDrive()) throw new Erro(503, "Falta a chave DRIVE_CHAVES nas variáveis da Vercel.");
   if (!temRegistro()) throw new Erro(503, "Falta ligar o Upstash ao projeto na Vercel.");
-  if (req.method === "GET") return get(req, res, r, u.searchParams, admin);
-  try { return await post(req, res, r, admin); } finally { estadoLido = null; }
+  const cx = await quemPede(req, r);
+  if (!cx) throw new Erro(401, "Leia o QR code da TV de novo: este convite não vale mais.");
+  if (!temDrive()) throw new Erro(503, "Falta a chave DRIVE_CHAVES nas variáveis da Vercel.");
+  if (req.method === "GET") return get(req, res, r, u.searchParams, cx);
+  try { return await post(req, res, r, cx); } finally { estadoLido.delete(cx.k("fila")); }
 });

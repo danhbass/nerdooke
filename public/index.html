@@ -20,6 +20,7 @@
   <button data-aba="tela-palco">🎬 Palco <span id="aba-fila-cont" class="bolha escondido" title="Pessoas na fila"></span> <span id="aba-palco-luz" class="luz" title="Janela do palco"></span></button>
   <button data-aba="tela-admin" id="aba-admin">⚙ Admin</button>
 </nav>
+<div id="palco-emprestado" class="palco-emprestado escondido">🎤 <b id="pe-nome"></b> · vale até <span id="pe-ate"></span>. Abra a aba <b>🎬 Palco</b>, clique em <b>Abrir palco</b> e leve a janela para a TV.</div>
 <div id="mini-player" class="mini-player escondido">
   <span class="mini-texto">🎵 Tocando agora: <b id="mini-titulo"></b></span>
   <button id="mini-voltar" class="btn btn-primario">Voltar ao palco</button>
@@ -176,6 +177,7 @@
   <div id="sub-abas" class="sub-abas">
     <button data-sub="adm-catalogo" class="ativo">🎵 Catálogo</button>
     <button data-sub="adm-config">⚙ Configurações</button>
+    <button data-sub="adm-salas" class="so-web">🎉 Salas</button>
     <button data-sub="adm-grav">⏺ Gravações <span id="cont-grav" class="contador"></span></button>
   </div>
   <div id="adm-catalogo" class="sub-tela ativa">
@@ -443,6 +445,39 @@
     <div class="rodape-cfg"><button id="cfg-salvar" class="btn btn-primario">Salvar configurações</button></div>
   </div>
 
+  </div>
+  <div id="adm-salas" class="sub-tela">
+  <div class="cfg-pagina">
+    <section class="cfg-secao">
+      <h4>🎬 Palcos valendo agora</h4>
+      <small class="aviso-fino">Cada vez que você abre o palco, ele ganha um link e um QR code novos, que valem 24 horas. Finalizar faz o link parar em segundos.</small>
+      <ul id="emp-lista" class="lista palcos-lista"></ul>
+      <div id="emp-res" class="emp-res escondido">
+        <small id="emp-link-nome"></small>
+        <input id="emp-link" class="cfg-input" readonly aria-label="Link do palco">
+        <button type="button" id="emp-copiar" class="btn btn-pequeno">📋 Copiar</button>
+        <a id="emp-whats" class="btn btn-pequeno" target="_blank" rel="noopener">💬 Mandar pelo WhatsApp</a>
+      </div>
+      <button id="sala-nova" class="btn">⏹ Finalizar todos os meus palcos</button>
+    </section>
+    <section class="cfg-secao">
+      <h4>🎁 Palco para outra pessoa</h4>
+      <small class="aviso-fino">Quem receber o link abre o palco sem a sua senha, com fila e QR code próprios. Não vê o Admin nem mexe nas suas configurações.</small>
+      <form id="emp-form" class="emp-form">
+        <input id="emp-nome" class="cfg-input" maxlength="60" placeholder="Nome (ex.: Aniversário da Ana)" aria-label="Nome do palco" required>
+        <span id="emp-dias" class="emp-dias" role="group" aria-label="Validade">
+          <button type="button" class="btn btn-pequeno btn-primario" data-dias="1" aria-pressed="true">1 dia</button>
+          <button type="button" class="btn btn-pequeno" data-dias="3" aria-pressed="false">3 dias</button>
+          <button type="button" class="btn btn-pequeno" data-dias="7" aria-pressed="false">7 dias</button>
+        </span>
+        <button id="emp-criar" class="btn btn-primario">✨ Criar link</button>
+      </form>
+    </section>
+    <section class="cfg-secao">
+      <h4>📊 Histórico por palco <button id="hist-atualizar" class="btn btn-pequeno">⟳ Atualizar</button></h4>
+      <div id="hist-corpo" class="hist-corpo">Carregando…</div>
+    </section>
+  </div>
   </div>
   <div id="adm-grav" class="sub-tela">
   <p class="aviso-fino">Gravações feitas no palco com a tecla G (ficam na pasta <code>gravacoes/</code>).</p>

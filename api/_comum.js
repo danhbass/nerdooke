@@ -3,7 +3,7 @@
 import crypto from "node:crypto";
 
 export const EMAIL_ADMIN = (process.env.ADMIN_EMAIL || "danielrenato@outlook.com").trim().toLowerCase();
-const DIAS_SESSAO = 30;
+const DIAS_SESSAO = 1; // o celular esquecido com o login aberto perde o acesso no dia seguinte
 export const DIAS_SALA = 7;
 
 function segredo() {
@@ -52,14 +52,16 @@ export function lerCookie(req, nome) {
   return "";
 }
 
-export function ehAdmin(req) {
+export function fimSessao(req) {
   try {
     const [dados, sig] = lerCookie(req, "sessao").split(".");
     if (!dados || !sig || !iguais(sig, assinar("sessao|" + dados))) return false;
     const s = JSON.parse(Buffer.from(dados, "base64url").toString());
-    return s.e === EMAIL_ADMIN && s.x > Date.now();
+    // o segundo limite derruba também os logins antigos, feitos quando a validade era de 30 dias
+    return s.e === EMAIL_ADMIN && s.x > Date.now() && s.x <= Date.now() + DIAS_SESSAO * 864e5 + 6e4 && s.x;
   } catch { return false; }
 }
+export const ehAdmin = (req) => Boolean(fimSessao(req)); // fimSessao: até quando o login vale (ou false)
 
 export function cookieSessao(req, valor, dias = DIAS_SESSAO) {
   const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host || "");
@@ -91,9 +93,13 @@ export function conviteValido(texto) {
 // O admin cria; quem recebe abre o palco sem login. O link só vale para aquela sala e vence sozinho
 // (sem banco de dados não dá para cancelar antes: por isso a validade é curta).
 export const DIAS_PALCO = [1, 3, 7];
+export function tokenPalco(sala, exp, nome) {
+  const n = b64(nome);
+  return `${sala}.${exp}.${n}.${assinar(`palco|${sala}|${exp}|${n}`)}`;
+}
 export function linkPalco(nome, dias) {
-  const sala = novaSala(), exp = Date.now() + dias * 864e5, n = b64(nome);
-  return { sala, exp, nome, token: `${sala}.${exp}.${n}.${assinar(`palco|${sala}|${exp}|${n}`)}` };
+  const sala = novaSala(), exp = Date.now() + dias * 864e5;
+  return { sala, exp, nome, token: tokenPalco(sala, exp, nome) };
 }
 export function palcoValido(texto) {
   try {

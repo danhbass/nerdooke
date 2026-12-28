@@ -2,15 +2,15 @@ import { PitchShifter } from "/static/vendor/soundtouch.js";
 import qrcode from "/static/vendor/qrcode.mjs";
 import { carregarSons, formarNota, fraseDa } from "./nota-final.js";
 import { VISUAIS, desenharMascote, visualDo } from "./mascote.js";
-import { WEB, baixarMusica, misturar, tocarTrecho } from "./web.js";
+import { PALCO, WEB, cabecalhos, guardarSala, minhaSala, baixarMusica, misturar, tocarTrecho } from "./web.js";
 import { comTodas, procurador, montarLista, ordemDe, guardarOrdem } from "./sugestoes.js";
 
 // ================================================================ utilidades
 const $ = (s) => document.querySelector(s);
 const api = async (url, opts = {}) => {
   const r = await fetch(url, opts.corpo !== undefined
-    ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(opts.corpo) }
-    : {});
+    ? { method: "POST", headers: { "Content-Type": "application/json", ...cabecalhos() }, body: JSON.stringify(opts.corpo) }
+    : { headers: cabecalhos() });
   const dados = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(dados.erro || `erro ${r.status}`);
   return dados;
@@ -32,7 +32,7 @@ function lerJSON(chave, padrao) {
     return v == null || typeof v !== typeof padrao && padrao !== null ? padrao : v;
   } catch { return padrao; }
 }
-const canal = "BroadcastChannel" in window ? new BroadcastChannel("videoke") : null;
+const canal = "BroadcastChannel" in window ? new BroadcastChannel("videoke" + PALCO.slice(0, 20)) : null;
 // troca o conteúdo de uma lista só se mudou: redesenhar à toa a cada segundo engolia cliques e o foco do teclado
 // repete fn a cada ms, sem nunca rodar duas ao mesmo tempo (servidor lento não faz o mesmo comando valer duas vezes)
 function repetir(fn, ms) {
@@ -2046,7 +2046,7 @@ async function carregarMelodia() {
   if (!tocando) return;
   const id = tocando.id;
   try {
-    const r = await fetch(`/api/melodia/${id}`);
+    const r = await fetch(`/api/melodia/${id}`, { headers: cabecalhos() });
     if (r.ok && tocando?.id === id) melodia = await r.json();
   } catch {}
   if (tocando?.id !== id) return;
@@ -2394,21 +2394,42 @@ $("#lista-grav").addEventListener("click", async (ev) => {
 });
 
 // ================================================================ fila de cantores e controle pelo celular
-let fila = [], cantorAtual = "", enderecoCel = "";
+let fila = [], cantorAtual = "", enderecoCel = null, salaPedida = false;
 let proximoItem = null, proximoTimer = null;
 const filaDispensada = new Set();
 
 function desenharQR(alvo, url) {
+  if (!url) { alvo.innerHTML = MODO_PALCO ? "" : "<small>Abra o palco para gerar o QR code</small>"; return; }
   const q = qrcode(0, "M");
   q.addData(url);
   q.make();
   alvo.innerHTML = q.createSvgTag(4, 0);
 }
 
+// no site, cada vez que o admin abre o palco nasce um link novo, de 24 horas (recarregar a janela mantém o mesmo)
+let abrindoSala = null;
+async function abrirSala() {
+  try { guardarSala((await api("/api/palcos/abrir", { corpo: {} })).sala); $(".palco-vencido")?.remove(); } finally { abrindoSala = null; }
+}
+function conferirSala(sala) {
+  if (!MODO_PALCO || !WEB || PALCO) return;
+  guardarSala(sala); // o palco desta janela foi finalizado, mas há outro mais novo: passa para ele
+  if (sala) $(".palco-vencido")?.remove();
+  else if (!tocando && !ytAtual && !$(".palco-vencido")) {
+    document.body.insertAdjacentHTML("beforeend", `<main class="palco-vencido"><img src="/static/marca/logo-sem-fundo.svg" alt="nerdookê"><h1>⏹ Palco finalizado</h1><p>O link e o QR code dele não valem mais.</p><button class="btn btn-primario">🎬 Abrir um palco novo</button></main>`);
+    $(".palco-vencido button").addEventListener("click", () => { abrindoSala ||= abrirSala().then(atualizarFila); });
+  }
+}
 async function atualizarFila() {
   let r;
+  if (MODO_PALCO && WEB && !PALCO && !salaPedida) { // só ao abrir a janela: depois de finalizado, espera o clique
+    salaPedida = true;
+    if (!minhaSala()) abrindoSala = abrirSala().catch(() => { salaPedida = false; });
+  }
+  if (abrindoSala) await abrindoSala;
   try { r = await api("/api/fila"); } catch { return; }
   fila = r.fila;
+  if (WEB) conferirSala(r.sala);
   if (r.endereco !== enderecoCel) {
     enderecoCel = r.endereco;
     $("#endereco-celular").textContent = $("#endereco-celular-2").textContent = enderecoCel.split("#")[0]; // no site, o convite vai só dentro do QR
@@ -2602,7 +2623,7 @@ function informarAgora() {
     nota: notaLigada && melodia && notaPermitida() ? notaFinal() : null,
     guia: !!status.voz_guia, guia_vol: status.volume_guia ?? 35, guia_ok: !!tocando.instr_separado,
     volume: Number($("#volume").value), tamanho_letra: status.tamanho_letra || 100 });
-  if (tela === "youtube" && ytAtual) corpo.titulo = ytAtual.titulo;
+  if (tela === "youtube" && ytAtual) Object.assign(corpo, { titulo: ytAtual.titulo, yt: ytAtual.id });
   api("/api/agora", { corpo }).catch(() => {});
 }
 repetir(atualizarFila, WEB ? 4000 : 2000);
@@ -2838,6 +2859,7 @@ $("#sub-abas").addEventListener("click", (ev) => {
   if (!b) return;
   document.querySelectorAll("#sub-abas button").forEach((x) => x.classList.toggle("ativo", x === b));
   document.querySelectorAll("#tela-admin .sub-tela").forEach((t) => t.classList.toggle("ativa", t.id === b.dataset.sub));
+  if (b.dataset.sub === "adm-salas") carregarSalas();
 });
 
 let cfgLido = {}; // como as configurações estavam ao abrir: "Salvar" só manda o que foi mudado aqui
@@ -2847,9 +2869,25 @@ function cfgTela() {
 }
 // Admin pelo celular: sem a senha, a tela de Admin mostra só o login
 let acesso = { local: true, admin: true, senha: false };
+// palco emprestado (link do admin): sem a aba Admin, com o nome da festa e a validade no alto
+function mostrarEmprestado(p) {
+  if (!p) { // venceu ou foi cancelado: não corta quem está cantando
+    if (tocando || ytAtual) return;
+    if (!$(".palco-vencido")) document.body.insertAdjacentHTML("beforeend", `<main class="palco-vencido"><img src="/static/marca/logo-sem-fundo.svg" alt="nerdookê"><h1>⏰ Este palco venceu ou foi finalizado</h1><p>Peça um link novo a quem criou o palco para você.</p></main>`);
+    return;
+  }
+  $(".palco-vencido")?.remove();
+  document.body.classList.add("emprestado");
+  if (MODO_PALCO) return;
+  $("#palco-emprestado").classList.remove("escondido");
+  $("#pe-nome").textContent = p.nome;
+  $("#pe-ate").textContent = quandoFoi(p.exp);
+}
+if (PALCO) repetir(verAcesso, 60000);
 async function verAcesso() {
-  try { acesso = await api("/api/admin/eu"); } catch { /* servidor fora: fica como estava */ }
-  if (WEB && !acesso.admin) return location.replace("/login?volta=/"), acesso; // o site é do admin; os convidados usam /celular
+  try { acesso = await api("/api/admin/eu"); } catch { if (PALCO) return acesso; /* servidor fora: fica como estava */ }
+  if (WEB && PALCO) mostrarEmprestado(acesso.palco);
+  else if (WEB && !acesso.admin) return location.replace("/login?volta=/"), acesso; // o site é do admin; os convidados usam /celular
   document.body.classList.toggle("sem-admin", !acesso.admin);
   document.body.classList.toggle("admin-celular", acesso.admin && !acesso.local);
   $("#adm-login").classList.toggle("escondido", acesso.admin);
@@ -2896,6 +2934,80 @@ $("#cfg-senha-apagar").addEventListener("click", async () => {
   try { await api("/api/admin/senha", { corpo: { senha: "" } }); mostrarSenhaAdmin(false); toast("Senha apagada."); }
   catch (e) { toast(e.message); }
 });
+
+// ---------------------------------------------------------------- Admin → Salas (só no site)
+const quandoFoi = (ms) => (ms ? new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—");
+let empDias = 1, empLista = [];
+async function carregarSalas() {
+  if (!WEB || !acesso.admin) return;
+  const hist = api("/api/estatisticas").then(mostrarHistorico).catch((e) => { $("#hist-corpo").textContent = e.message; });
+  try { empLista = await api("/api/palcos"); desenharPalcos(); } catch (e) { $("#emp-lista").textContent = e.message; }
+  await hist;
+}
+function desenharPalcos() {
+  $("#emp-lista").innerHTML = empLista.map((p) => `<li class="item"><div class="info"><div class="titulo">${p.meu ? "🎬 Seu palco" : "🎁 " + esc(p.nome)}</div>
+    <div class="artista">${p.meu ? "aberto" : "emprestado"} em ${quandoFoi(p.criado)} · vale até ${quandoFoi(p.exp)}${p.atual ? " · <b>o mais novo</b>" : ""}</div></div>
+    <div class="acoes-item"><button class="btn btn-pequeno" data-ver="${p.sala}">🔗 Link</button><button class="btn btn-pequeno" data-fim="${p.sala}">⏹ Finalizar</button></div></li>`).join("")
+    || `<li class="aviso-fino">Nenhum palco valendo agora. Ao abrir o palco, ele aparece aqui.</li>`;
+}
+function mostrarLinkPalco(p) {
+  const link = p.meu ? `${location.origin}/celular#${p.convite}` : `${location.origin}/#p=${p.token}`;
+  $("#emp-link").value = link;
+  $("#emp-link-nome").textContent = p.meu ? "Seu palco: link dos celulares, o mesmo do QR code. Quem tiver o link entra na fila." : `${p.nome}: quem tiver este link abre o palco.`;
+  $("#emp-whats").href = "https://wa.me/?text=" + encodeURIComponent(p.meu ? `🎤 Escolha sua música no nerdookê:\n${link}`
+    : `🎤 Seu palco do nerdookê "${p.nome}" está pronto! Vale até ${quandoFoi(p.exp)}.\n\nAbra este link no Chrome do computador ligado na TV:\n${link}`);
+  $("#emp-res").classList.remove("escondido");
+}
+$("#emp-dias").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-dias]");
+  if (!b) return;
+  empDias = Number(b.dataset.dias);
+  document.querySelectorAll("#emp-dias [data-dias]").forEach((x) => { x.classList.toggle("btn-primario", x === b); x.setAttribute("aria-pressed", x === b); });
+});
+$("#emp-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  $("#emp-criar").disabled = true;
+  try {
+    const p = await api("/api/emprestados", { corpo: { nome: $("#emp-nome").value, dias: empDias } });
+    $("#emp-nome").value = "";
+    mostrarLinkPalco(p);
+    await carregarSalas();
+  } catch (e) { toast(e.message, 5000); } finally { $("#emp-criar").disabled = false; }
+});
+$("#emp-copiar").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText($("#emp-link").value); toast("Link copiado"); } catch { $("#emp-link").select(); }
+});
+$("#emp-lista").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button"), p = empLista.find((x) => x.sala === (b?.dataset.ver || b?.dataset.fim));
+  if (!p) return;
+  if (b.dataset.ver) return mostrarLinkPalco(p);
+  const ultimo = p.meu && empLista.filter((x) => x.meu).length === 1;
+  if (!confirm(`Finalizar ${p.meu ? "o seu palco" : `o palco "${p.nome}"`}? O link e o QR code dele param de funcionar${!p.meu || ultimo ? " e a fila é apagada" : ""}. Uma música que já esteja tocando vai até o fim.`)) return;
+  await finalizar({ sala: p.sala }, "Palco finalizado");
+});
+async function finalizar(corpo, msg) {
+  try { await api("/api/palcos/finalizar", { corpo }); $("#emp-res").classList.add("escondido"); toast(msg); } catch (e) { toast(e.message, 5000); }
+  await Promise.all([carregarSalas(), atualizarFila()]);
+}
+$("#sala-nova").addEventListener("click", () => {
+  if (!empLista.some((p) => p.meu)) return toast("Você não tem palco aberto.");
+  if (confirm("Finalizar todos os seus palcos? Os QR codes param de funcionar e a fila é apagada. Os emprestados continuam.")) finalizar({ todos: true }, "Seus palcos foram finalizados");
+});
+function mostrarHistorico(d) {
+  const situacao = (p) => (p.aoVivo ? "🟢 ligado agora" : p.vencido ? "encerrado" : !p.aberto ? "ainda não aberto" : `visto ${quandoFoi(p.visto)}`);
+  $("#hist-corpo").innerHTML = d.palcos.map((p) => `<details class="hist-palco" data-sala="${esc(p.sala)}"><summary><b>${esc(p.tipo === "admin" ? "Seu palco" : p.nome || "(sem nome)")}</b>
+    <small>criado ${quandoFoi(p.criado)} · ${situacao(p)} · ${p.musicas} música${p.musicas === 1 ? "" : "s"}</small></summary><ol><li>Carregando…</li></ol></details>`).join("") || "Nenhum palco ainda.";
+}
+$("#hist-corpo").addEventListener("toggle", async (ev) => { // abriu um palco: busca o que ele tocou
+  const det = ev.target;
+  if (!det.open || det.dataset.lido) return;
+  det.dataset.lido = "1";
+  try {
+    const { tocadas } = await api(`/api/estatisticas?sala=${encodeURIComponent(det.dataset.sala)}`);
+    det.querySelector("ol").innerHTML = tocadas.map((x) => `<li>${esc(x.t)} <small>${quandoFoi(x.q)}</small></li>`).join("") || "<li>Nenhuma música ainda.</li>";
+  } catch (e) { det.dataset.lido = ""; det.querySelector("ol").textContent = e.message; }
+}, true);
+$("#hist-atualizar").addEventListener("click", carregarSalas);
 
 async function carregarAdmin() {
   if (!(await verAcesso()).admin) return;
@@ -3089,14 +3201,14 @@ function abrirJanelaPalco() {
   if (outra) pos = `left=${outra.availLeft},top=${outra.availTop},width=${outra.availWidth},height=${outra.availHeight}`;
   else if (g) pos = `left=${g.x},top=${g.y},width=${g.w},height=${g.h}`;
   // "" primeiro: se a janela já existe, só pega a referência sem recarregar (não interrompe a música)
-  const w = window.open("", "videoke-palco", "popup," + pos);
+  const w = window.open("", "videoke-palco" + PALCO.slice(0, 20), "popup," + pos);
   if (!w) {
     toast("O navegador bloqueou a janela do palco. Permita pop-ups para este endereço e clique em 🖥 Abrir palco.", 9000);
     return null;
   }
   let jaEhPalco = false;
   try { jaEhPalco = w.location.search.includes("palco"); } catch {}
-  if (!jaEhPalco) w.location.href = "/?palco=1";
+  if (!jaEhPalco) w.location.href = "/?palco=1" + (PALCO ? "#p=" + PALCO : "");
   palcoJanela = w;
   pedirCheia = true;
   return w;
@@ -3778,7 +3890,8 @@ async function verEnvio() {
   $("#site-texto").textContent = indo ? (d.total ? `Conferindo ${d.feitas} de ${d.total} músicas · ${mb} MB enviados. Pode continuar usando o nerdookê.` : "Começando…")
     : d.estado === "erro" ? "⚠ " + (muitas ? d.erro.split("Se elas foram")[0] + "Se você apagou mesmo, confirme no botão abaixo." : d.erro)
     : d.estado === "pronta" ? `✓ Enviado em ${dia(d.fim)}: ${d.enviados} arquivo(s) novo(s) ou mudado(s), ${d.apagados} para a lixeira do Drive.` : "";
-  const resta = d.autorizado_em ? Math.ceil((d.autorizado_em + 7 * 86400 - Date.now() / 1000) / 86400) : null;
+  const vence = d.vence ?? (d.autorizado_em ? d.autorizado_em + 7 * 86400 : null);
+  const resta = vence ? Math.ceil((vence - Date.now() / 1000) / 86400) : vence === 0 ? 99 : null;
   $("#site-aviso").classList.toggle("escondido", !(resta === null || resta <= 2));
   $("#site-aviso").textContent = resta === null ? "O Google Drive ainda não foi autorizado neste computador (veja o LEIAME)."
     : `A autorização do Google vale 7 dias enquanto o app está em teste e ${resta > 0 ? `vence em ${resta} dia(s)` : "pode ter vencido"}. O LEIAME mostra como renovar.`;
