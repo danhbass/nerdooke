@@ -137,7 +137,6 @@ select option { background: var(--painel); color: var(--texto); }
 #yt-player, #palco-yt iframe { flex: 1; width: 100%; border: 0; }
 .yt-barra { display: flex; gap: 14px; align-items: center; padding: 10px 16px; background: var(--painel); flex-wrap: wrap; }
 .yt-titulo { font-weight: 600; flex: 1; min-width: 200px; }
-.yt-dica { color: var(--apagado); font-size: 13px; }
 
 /* ---------------- janelas ---------------- */
 .janela { background: var(--painel); color: var(--texto); border: 1px solid var(--borda); border-radius: 16px;
@@ -453,6 +452,9 @@ body.modo-palco #palco-yt iframe { height: 100vh; }
 .rc-proximo, .rc-yt, .rc-placar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: var(--painel);
   border: 1px solid var(--borda); border-radius: 14px; padding: 10px 14px; margin-bottom: 12px; }
 .rc-proximo > span, .rc-yt > span { flex: 1; min-width: 200px; }
+.rc-yt small { display: block; color: var(--apagado); }
+.rc-yt > .rc-yt-tom { flex: none; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.rc-yt-tom b { min-width: 2.2em; text-align: center; }
 .rc-placar b { color: var(--destaque); font-size: 22px; }
 body.modo-controle #controles { position: static; opacity: 1 !important; transform: none !important; pointer-events: auto !important;
   background: var(--painel); border: 1px solid var(--borda); border-radius: 16px; padding: 14px; }
@@ -786,16 +788,6 @@ body.modo-palco .qr-canto.desligado { display: none !important; }
   color: var(--texto); padding: 8px 14px; border-radius: 99px; cursor: pointer; font-size: 14px; }
 .imp-estilos-alternar:hover { border-color: var(--destaque); }
 
-/* aviso "preparando para cantar" (música que ainda não estava no catálogo) */
-.preparo { position: fixed; right: 18px; top: 64px; z-index: 70; display: flex; gap: 12px; align-items: center;
-  max-width: min(440px, calc(100vw - 36px)); padding: 12px 14px; border-radius: 14px; background: var(--painel);
-  border: 1px solid var(--destaque); box-shadow: 0 10px 30px #0008; }
-.preparo-texto { display: grid; gap: 2px; min-width: 0; }
-.preparo-texto b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.preparo-texto small { opacity: .75; }
-.preparo-roda { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 3px solid #fff3; border-top-color: var(--destaque);
-  animation: preparo-gira 1s linear infinite; }
-@keyframes preparo-gira { to { transform: rotate(360deg); } }
 
 /* ▶ ouvir a prévia na lista de importar */
 #dli-lista li { display: flex; align-items: center; gap: 8px; }
@@ -839,7 +831,6 @@ body.modo-palco .qr-canto.desligado { display: none !important; }
   .filtro-grupo-rot { flex: 1 1 100%; }
   .filtro-grupo-rot select { flex: 1; }
   .imp-b-lista li, .imp-b-prox li { overflow-wrap: anywhere; }
-  .preparo { left: 12px; right: 12px; max-width: none; }
   #tela-admin { overflow-wrap: anywhere; }
 }
 
@@ -971,8 +962,8 @@ body.modo-palco .qr-canto[data-canto^="sup"] .mascote { order: 1; }
 .web .so-web { display: revert; }
 .web .so-pc, .web #status, .web .bloco-admin, .web #sub-abas [data-sub="adm-grav"], .web #btn-varrer, .web #filtro-voz, .web #filtro-final,
 .web [data-acao="apagar"], .web [data-acao="nota"], .web #btn-gravar, .web #btn-trocar-letra, .web #btn-preparar-nota, .web #btn-remover-voz,
-.web #pv-editar-refrao, .web #pv-editar-letra, .web #pv-bloco-tags, .web #pv-bloco-corte, .web #yt-baixar, .web #yt-dica-baixar,
-.web #rc-yt-baixar, .web .rc-opcao[data-k="gravar"] { display: none !important; }
+.web #pv-editar-refrao, .web #pv-editar-letra, .web #pv-bloco-tags, .web #pv-bloco-corte,
+.web .rc-opcao[data-k="gravar"] { display: none !important; }
 #painel-site h4 { display: flex; align-items: center; gap: 6px; }
 #site-progresso { height: 100%; border-radius: inherit; background: var(--ok); transition: width .5s; }
 

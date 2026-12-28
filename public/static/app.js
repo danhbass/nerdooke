@@ -3,6 +3,9 @@ import qrcode from "/static/vendor/qrcode.mjs";
 import { carregarSons, formarNota, fraseDa } from "./nota-final.js";
 import { VISUAIS, desenharMascote, usarApelidos, visualDo } from "./mascote.js";
 import { PALCO, WEB, cabecalhos, guardarSala, minhaSala, baixarMusica, misturar, tocarTrecho } from "./web.js";
+import { PALCO_ID, ligarTomDoVideo, podeMudarTom } from "./tom-video.js";
+import { ESCALAS, desafinacao, detectarAltura } from "./afinacao.js";
+import { ouvirVideo } from "./nota-video.js";
 import { comTodas, procurador, montarLista, ordemDe, guardarOrdem } from "./sugestoes.js";
 
 // ================================================================ utilidades
@@ -25,6 +28,10 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 // Duas janelas: a principal (controle) e a do palco (?palco=1), que toca e mostra a letra.
 // Elas conversam pelo BroadcastChannel "videoke".
 const MODO_PALCO = new URLSearchParams(location.search).has("palco");
+if (MODO_PALCO) { // para achar esta guia ao mudar o tom de um vídeo (tom-video.js)
+  document.title = "nerdookê: palco";
+  try { navigator.mediaDevices?.setCaptureHandleConfig?.({ handle: PALCO_ID, permittedOrigins: [location.origin] }); } catch { /* navegador antigo */ }
+}
 document.body.classList.add(MODO_PALCO ? "modo-palco" : "modo-controle");
 // lê um valor guardado no navegador sem travar a página se ele estiver estragado
 function lerJSON(chave, padrao) {
@@ -373,7 +380,7 @@ function renderResultados() {
   $("#sugestoes").classList.toggle("escondido", !!texto);
   $("#bloco-resultados").classList.toggle("escondido", !texto);
   if (!texto) return;
-  const locais = filtrarBusca();
+  const locais = soKaraoke ? [] : filtrarBusca();
   const vistos = new Set(locais.map((m) => m.id));
   const html = locais.map((m) => linhaRes("m", m.id, `<div class="capa-musica">🎵</div>`, m.titulo, m.artista, m.duracao, ehKaraoke(m)));
   for (const v of resultadosYT) {
@@ -489,7 +496,7 @@ $("#desfazer-btn").addEventListener("click", async () => {
     toast(`"${m.titulo}" voltou para o catálogo`);
   } catch (e) { toast(e.message, 6000); }
 });
-$("#campo-busca").addEventListener("input", () => { renderResultados(); agendarBuscaYT(); });
+$("#campo-busca").addEventListener("input", () => { soKaraoke = false; renderResultados(); agendarBuscaYT(); });
 $("#campo-busca").addEventListener("keydown", (ev) => { if (ev.key === "Enter") cantarPrimeiro(); });
 $("#btn-varrer").addEventListener("click", async () => {
   toast("Lendo a pasta de músicas…");
@@ -510,15 +517,15 @@ function idDoYouTube(texto) {
 }
 
 const podeBaixar = () => status.permitir_download_youtube && status.ytdlp;
-let resultadosYT = []; // a busca do YouTube traz a gravação original (a voz sai no Demucs)
+let resultadosYT = []; // a busca do YouTube traz só karaokês, que tocam em vídeo no palco, sem baixar
+let soKaraoke = false; // veio de "Versões em karaokê no YouTube": a lista mostra só elas
 let seqBusca = 0, buscaTimer = null, ultimaBusca = "";
-let abrirAoBaixar = null; // vídeo que deve abrir no palco quando terminar de baixar
-
 
 // Busca limpa: ao voltar para Buscar, depois de escolher a música e ao tocar numa tag de sugestões
 function limparBusca() {
   clearTimeout(buscaTimer); ++seqBusca;
   $("#campo-busca").value = "";
+  soKaraoke = false;
   resultadosYT = []; ultimaBusca = "";
   $("#aviso-yt").classList.add("escondido");
   renderLista();
@@ -552,14 +559,14 @@ async function buscarYouTube(forcar = false) {
   if (q === ultimaBusca && !forcar) return resultadosYT;
   ultimaBusca = q;
   const minha = ++seqBusca;
-  aviso.textContent = "Procurando no YouTube…";
+  aviso.textContent = "Procurando karaokês no YouTube…";
   aviso.classList.remove("escondido");
   mostrarBotaoYT();
   try {
-    const res = await api(`/api/youtube/busca?q=${encodeURIComponent(q)}&original=1`);
+    const res = await api(`/api/youtube/busca?q=${encodeURIComponent(q)}&karaoke=1`);
     if (minha !== seqBusca) return resultadosYT; // chegou uma busca mais nova
     aviso.classList.toggle("escondido", res.length > 0);
-    aviso.textContent = "Nada encontrado no YouTube.";
+    aviso.textContent = "Nenhum karaokê desta música no YouTube.";
     resultadosYT = res;
     renderResultados();
     return res;
@@ -573,50 +580,6 @@ async function buscarYouTube(forcar = false) {
   }
 }
 
-// Baixar e cantar: a música abre no palco sozinha quando terminar de baixar
-async function baixarECantar(v, tom, cantor) {
-  garantirPalco();
-  try {
-    const instr = /karaok|instrumental|playback/i.test(v.titulo);
-    await api("/api/youtube/baixar", { corpo: { id: v.id, titulo: v.titulo, canal: v.canal, instrumental: instr, tom } });
-    abrirAoBaixar = { chave: "yt-" + v.id, cantor, tom };
-    tarefas["yt-" + v.id] = { tipo: "download", estado: "rodando", progresso: 0, titulo: v.titulo };
-    renderResultados();
-    iniciarPreparo(v.titulo, cantor, instr);
-    vigiarTarefas();
-  } catch (e) { toast(e.message); }
-}
-
-// ---------------------------------------------------------------- aviso "preparando para cantar"
-// Música que ainda não estava no catálogo: avisa quanto falta. O palco começa assim que o instrumental fica pronto;
-// a letra fina, o tom, a voz-guia e a nota são preparados depois, com a música já tocando.
-let preparo = null; // {titulo, cantor, instr, ate}
-async function iniciarPreparo(titulo, cantor, instr) {
-  let seg = 40; // baixar
-  if (!instr) {
-    const f = await api("/api/nota/fila").catch(() => ({}));
-    seg += f.seg_cantar || Math.round((f.seg_voz || 240) * 0.8);
-    const ocupado = Object.values(tarefas).some((t) => t.tipo === "demucs" && t.estado === "rodando");
-    if (ocupado) seg += Math.round((f.seg_voz || 240) / 2); // espera a música que está sendo preparada agora
-  }
-  preparo = { titulo, cantor, instr, ate: Date.now() + seg * 1000 };
-  desenharPreparo();
-}
-function fimPreparo() { preparo = null; $("#preparo").classList.add("escondido"); }
-function desenharPreparo() {
-  if (!preparo) return;
-  const t = abrirAoBaixar && tarefas[abrirAoBaixar.chave];
-  let fase = "Baixando a música…";
-  if (t?.tipo === "demucs") fase = t.estado === "fila" ? "Esperando a vez para tirar a voz…" : "Tirando a voz do cantor…";
-  if (t?.estado === "rodando" && t.progresso) fase += ` ${Math.round(t.progresso)}%`;
-  const falta = Math.max(0, Math.round((preparo.ate - Date.now()) / 1000));
-  const quanto = falta > 90 ? `uns ${Math.round(falta / 60)} minutos` : falta > 20 ? "menos de 2 minutos" : "quase lá";
-  $("#preparo-titulo").textContent = preparo.cantor ? `🎤 ${preparo.cantor} — ${preparo.titulo}` : preparo.titulo;
-  $("#preparo-fase").textContent = fase;
-  $("#preparo-falta").textContent = `${falta > 90 ? "Faltam" : "Falta"} ${quanto}. O palco começa sozinho, sem a voz do cantor; a voz-guia e a nota ficam prontas durante a música.`;
-  $("#preparo").classList.remove("escondido");
-}
-$("#preparo-cancelar").addEventListener("click", () => { abrirAoBaixar = null; fimPreparo(); toast("Ok, não abro o palco. A música continua entrando no catálogo."); });
 
 // ================================================================ prévia: letra, trecho para ouvir e tom
 let pv = null; // {musica | yt, dados, tom, parte, ini}
@@ -630,7 +593,7 @@ async function abrirPrevia(alvo, editar = false) {
   if (alvo.yt?.no_catalogo) { const m = catalogo.find((x) => x.id === alvo.yt.no_catalogo); if (m) alvo = { musica: m }; }
   pararTrecho();
   const meu = pv = { ...alvo, dados: null, tom: alvo.musica && !editar ? alvo.musica.tom || 0 : 0, parte: null, editar, modo: null }; // modo: "letra" | "refrao", o que está aberto para mexer
-  const semTrecho = !!(alvo.yt && !podeBaixar());
+  const semTrecho = !!alvo.yt; // vídeo: toca direto do YouTube
   $("#pv-titulo").textContent = alvo.musica ? alvo.musica.titulo : alvo.yt.titulo;
   $("#pv-artista").textContent = alvo.musica ? alvo.musica.artista : alvo.yt.canal;
   $("#pv-outras").classList.toggle("escondido", !alvo.musica || editar);
@@ -648,9 +611,7 @@ async function abrirPrevia(alvo, editar = false) {
   $("#pv-tag-nova").value = "";
   mostrarTags();
   $("#pv-aviso-trecho").textContent = semTrecho
-    ? (WEB ? "Vídeo de karaokê do YouTube: toca direto no palco, no tom do vídeo."
-      : "Para ouvir um trecho e escolher o tom, ligue o download do YouTube em Admin → Configurações.") : "";
-  $("#pv-cantar").textContent = alvo.musica || podeBaixar() ? "🎤 Cantar agora" : "🎤 Cantar no YouTube";
+    ? "🎬 Karaokê do YouTube: o vídeo toca no palco, sem baixar. Para mudar o tom e ter uma nota aproximada, toque em 🎤 Ligar nota e tom na aba Palco, no começo do vídeo." : "";
   $("#nomes-usados").innerHTML = nomesUsados().map((n) => `<option value="${esc(n)}">`).join("");
   $("#pv-nome").value = "";
   desenharTom(pv);
@@ -674,7 +635,6 @@ async function abrirPrevia(alvo, editar = false) {
     $("#pv-ouvir-inicio").disabled = false;
     $("#pv-ouvir-inicio").textContent = d.inicio != null ? "▶ Início da letra" : "▶ Começo da música";
     mostrarBotoesRefrao();
-    if (alvo.yt) $("#pv-aviso-trecho").textContent = "O trecho vem do YouTube e leva uns 10 segundos para chegar.";
   }
 }
 // o refrão à mostra: o que está sendo marcado na edição ou o da música
@@ -1053,14 +1013,12 @@ async function ouvirTrecho(parte) {
   const botao = $(parte === "refrao" ? "#pv-ouvir-refrao" : "#pv-ouvir-inicio");
   botao.classList.add("tocando");
   const aviso = $("#pv-aviso-trecho");
-  const avisoAntes = pv.yt ? "O trecho vem do YouTube e leva uns 10 segundos para chegar." : "";
-  aviso.textContent = pv.yt ? "Buscando o trecho no YouTube (uns 10 s)…" : "Carregando…";
-  if (!WEB) a.src = pv.musica ? `/api/trecho/${pv.musica.id}?ini=${ini}&dur=${dur}&tom=${pv.tom}`
-    : `/api/trecho-yt?id=${pv.yt.id}&ini=${ini}&dur=${dur}&tom=${pv.tom}`;
+  aviso.textContent = "Carregando…";
+  if (!WEB) a.src = `/api/trecho/${pv.musica.id}?ini=${ini}&dur=${dur}&tom=${pv.tom}`;
   try {
     if (WEB) await tocarTrecho(a, pv.musica.id, parte, pv.tom, () => vez === seqTrecho && !!pv?.parte);
     else await a.play();
-    if (vez === seqTrecho) aviso.textContent = avisoAntes;
+    if (vez === seqTrecho) aviso.textContent = "";
   } catch (e) {
     if (vez === seqTrecho && e.name !== "AbortError") { aviso.textContent = "Não consegui tocar o trecho."; pararTrecho(); }
   }
@@ -1092,13 +1050,14 @@ function mudarPvTom(dt) {
 $("#pv-tom-menos").addEventListener("click", () => mudarPvTom(-1));
 $("#pv-tom-mais").addEventListener("click", () => mudarPvTom(1));
 $("#pv-tom-original").addEventListener("click", () => pv && mudarPvTom(-pv.tom));
-// música do catálogo: procurar outras gravações dela no YouTube (fecha a prévia e mostra os resultados)
+// música do catálogo: procurar karaokês dela no YouTube (fecha a prévia e mostra os resultados)
 $("#pv-outras").addEventListener("click", () => {
   if (!pv?.musica) return;
   const m = pv.musica;
   $("#dlg-previa").close();
   mostrarTela("tela-buscar");
   $("#campo-busca").value = `${m.titulo} ${(m.artista || "").replace(/\s*&\s*/g, " ")}`.trim();
+  soKaraoke = true;
   renderLista();
   buscarYouTube(true);
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1110,7 +1069,6 @@ async function confirmarPrevia(acao) {
   if (acao === "fila" && !nome) { $("#pv-nome").focus(); return toast("Escreva quem vai cantar"); }
   if (nome) lembrarNome(nome);
   const { musica, yt, tom } = pv;
-  const comTom = musica || podeBaixar();
   if (acao === "cantar") {
     // abre a janela do palco ainda dentro do clique (senão o navegador bloqueia)
     $("#dlg-previa").close();
@@ -1118,21 +1076,16 @@ async function confirmarPrevia(acao) {
       musica.tom = tom;
       api(`/api/tom/${musica.id}`, { corpo: { tom } }).catch(() => {});
       abrirPalco(musica.id, { cantor: nome, tom });
-    } else if (podeBaixar()) baixarECantar(yt, tom, nome); // baixa, tira a voz e abre sozinho
-    else {
-      // download desligado: abre o vídeo do YouTube na hora
-      abrirYouTube(yt.id, yt.titulo, nome);
-    }
+    } else abrirYouTube(yt.id, yt.titulo, nome);
     limparBusca();
     return;
   }
   try {
     const alvo = musica ? { musica: musica.id } : { youtube: { id: yt.id, titulo: yt.titulo, canal: yt.canal } };
-    const r = await api("/api/fila/adicionar", { corpo: { nome, ...alvo, ...(comTom ? { tom } : {}) } });
+    const r = await api("/api/fila/adicionar", { corpo: { nome, ...alvo, ...(musica ? { tom } : {}) } });
     if (musica) musica.tom = tom;
     $("#dlg-previa").close();
-    toast(`${nome} é o número ${r.posicao} da fila${r.item.estado === "baixando" ? " (baixando a música)" : ""}`);
-    if (r.item.estado === "baixando") vigiarTarefas();
+    toast(`${nome} é o número ${r.posicao} da fila`);
     atualizarFila();
     limparBusca();
   } catch (e) { toast(e.message); }
@@ -1171,7 +1124,8 @@ addEventListener("message", (ev) => {
   const este = ytAtual;
   este.acabou = true;
   if (erro) toast("O dono deste vídeo não deixa tocar fora do YouTube.", 6000);
-  setTimeout(() => { if (ytAtual === este) fecharYouTube(); }, erro ? 6000 : 2500);
+  if (fim) canal?.postMessage({ tipo: "yt-fim", id: este.id }); // a janela principal fecha a conta da nota, se estava ouvindo
+  este.fechar = setTimeout(() => { if (ytAtual === este) fecharYouTube(); }, erro ? 6000 : 2500);
 });
 function abrirYouTube(id, titulo, cantor = "") {
   if (!MODO_PALCO) { enviarPalco({ tipo: "youtube", id, titulo, cantor }); mostrarTela("tela-palco"); return; }
@@ -1182,12 +1136,23 @@ function abrirYouTube(id, titulo, cantor = "") {
   // pede ao player que avise quando o vídeo acabar (ou não puder tocar): aí a fila anda sozinha
   $("#yt-player").addEventListener("load", (e) => e.target.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: "yt-player", channel: "widget" }), YT));
   $("#yt-titulo").textContent = cantor ? `🎤 ${cantor} — ${titulo}` : titulo;
-  $("#yt-baixar").classList.toggle("escondido", !podeBaixar());
-  $("#yt-dica-baixar").classList.toggle("escondido", !podeBaixar());
   mostrarTela("palco-yt");
+}
+// a nota chegou da janela principal (nota-video.js): aparece por cima do vídeo que acabou
+function mostrarNotaVideo(d) {
+  const este = ytAtual;
+  if (!este?.acabou || este.id !== d.id) return;
+  clearTimeout(este.fechar);
+  garantirAudio();
+  $("#palco-yt").append($("#resultado"));
+  const dura = 12000 + desenharResultado(d.nota, d.partes, d.total, "recorde-video:" + d.id);
+  $("#resultado-recorde").textContent += ` • nota aproximada${d.tom ? `, pelo tom ${d.tom}` : ""}`;
+  este.fechar = setTimeout(() => { if (ytAtual === este) fecharYouTube(); }, dura);
 }
 function fecharYouTube() {
   if (!MODO_PALCO) { if (palcoVivo()) canal.postMessage({ tipo: "parar" }); return; }
+  $("#resultado").classList.add("escondido");
+  $("#palco").append($("#resultado"));
   $("#yt-player").outerHTML = `<div id="yt-player"></div>`;
   ytAtual = null;
   cantorAtual = "";
@@ -1195,14 +1160,6 @@ function fecharYouTube() {
   setTimeout(verificarFila, 300);
 }
 $("#yt-voltar").addEventListener("click", fecharYouTube);
-$("#yt-baixar").addEventListener("click", async () => {
-  try {
-    const instr = /karaok|instrumental|playback/i.test(ytAtual.titulo);
-    await api("/api/youtube/baixar", { corpo: { ...ytAtual, instrumental: instr } });
-    toast("Baixando para o catálogo… avisarei quando terminar.");
-    vigiarTarefas();
-  } catch (e) { toast(e.message); }
-});
 
 // ================================================================ tarefas (Demucs / download)
 let vigia = null;
@@ -1227,51 +1184,17 @@ async function passoVigia() {
         if (t.tipo === "letra") {
           toast(`"${t.titulo}": ` + (t.motivo ? `os tempos ficaram como estavam: ${t.motivo}.` : "letra sincronizada."), 6000);
           if (estadoPalco?.id === t.musica && palcoVivo()) api(`/api/letra/${t.musica}`).then(usarLetra).catch(() => {}); // tocando agora
-        } else if (t.estado === "erro") { toast(`Falhou: ${t.mensagem}`, 6000); if (abrirAoBaixar?.chave === k) { abrirAoBaixar = null; fimPreparo(); } }
+        } else if (t.estado === "erro") { toast(`Falhou: ${t.mensagem}`, 6000); }
         else if (t.tipo === "download") {
           toast(`Pronto: "${t.titulo}" está no catálogo`, 5000);
-          if (abrirAoBaixar?.chave === k && t.musica) {
-            const d = tarefas[t.musica];
-            if (d?.tipo === "demucs" && (d.estado === "fila" || d.estado === "rodando")) {
-              // padrão é cantar sem a voz: espera o Demucs e abre sozinho
-              abrirAoBaixar.chave = t.musica;
-              continue;
-            }
-            const { cantor } = abrirAoBaixar;
-            abrirAoBaixar = null;
-            fimPreparo();
-            await carregarTudo();
-            abrirPalco(t.musica, { cantor });
-            continue;
-          }
         }
         mudouCatalogo = true;
-        if (t.tipo === "demucs" && abrirAoBaixar?.chave === k) {
-          const { cantor } = abrirAoBaixar;
-          abrirAoBaixar = null;
-          fimPreparo();
-          await carregarTudo();
-          abrirPalco(k, { cantor });
-          continue;
-        }
         if (t.tipo === "demucs" && t.estado === "ok" && tocando && tocando.id === k) {
           if (!tocando.instr_separado) vozRemovida();
           carregarMelodia().then(() => { if (melodia && notaPermitida()) toast("Nota pronta! Ligue o 🎤 para pontuar.", 4000); });
         }
       }
     }
-    // instrumental pronto: começa a cantar já (o resto do preparo continua com a música tocando)
-    const esp = abrirAoBaixar && tarefas[abrirAoBaixar.chave];
-    if (esp?.tipo === "demucs" && esp.cantavel && esp.estado === "rodando") {
-      const { cantor, chave } = abrirAoBaixar;
-      abrirAoBaixar = null;
-      fimPreparo();
-      await carregarTudo();
-      abrirPalco(chave, { cantor });
-      toast("Pode cantar! A voz-guia e a nota ficam prontas daqui a pouco.", 6000);
-      mudouCatalogo = false;
-    }
-    desenharPreparo();
     if (mudouCatalogo) await carregarTudo();
     else renderLista();
     if (tocando) atualizarFaixaInstr();
@@ -2125,19 +2048,11 @@ let notaEm = -1;               // quando ouviu o microfone pela última vez
 let ultimaVozT = -10;          // quando a voz foi detectada pela última vez
 
 // as notas que cabem no tom da música (já com o tom trocado). Sem tom confiável, todas.
-const ESCALAS = { maior: [0, 2, 4, 5, 7, 9, 11], menor: [0, 2, 3, 5, 7, 8, 10, 11] }; // menor com a 7ª da harmônica
 function notasDoTom() {
   const ton = tonalidadeTocando();
   if (!ton || ton.tonica == null) return null;
   const raiz = (((ton.tonica + semitons) % 12) + 12) % 12;
   return (ESCALAS[ton.modo] || ESCALAS.maior).map((g) => (raiz + g) % 12);
-}
-// quão longe (em semitons) a nota cantada está da nota afinada mais próxima que cabe no tom
-function desafinacao(midi) {
-  const tom = notasDoTom();
-  const pc = ((midi % 12) + 12) % 12;
-  if (!tom) return Math.abs(pc - Math.round(pc)) * 1.6; // sem tom: só a afinação, mais exigente
-  return Math.min(...tom.map((n) => { const d = Math.abs(pc - n); return Math.min(d, 12 - d); }));
 }
 // a nota firme dos últimos instantes (mediana): o vibrato não conta como desafinar
 function notaFirme(t) {
@@ -2280,38 +2195,7 @@ function atualizarBotaoNota() {
 }
 
 
-// --- detecção de altura (YIN) no microfone
-function detectarNota() {
-  const { analisador, buf } = mic;
-  analisador.getFloatTimeDomainData(buf);
-  const sr = ctx.sampleRate;
-  // reduz para ~16 kHz para ficar leve
-  const fator = Math.max(1, Math.round(sr / 16000));
-  const n = Math.floor(buf.length / fator);
-  const x = new Float32Array(n);
-  let energia = 0;
-  for (let i = 0; i < n; i++) { x[i] = buf[i * fator]; energia += x[i] * x[i]; }
-  const rms = Math.sqrt(energia / n);
-  if (rms < 0.01) return 0;
-  const srr = sr / fator;
-  const tauMin = Math.floor(srr / 1000), tauMax = Math.min(Math.floor(srr / 70), Math.floor(n / 2));
-  const w = n - tauMax;
-  const d = new Float32Array(tauMax + 1);
-  let soma = 0, achado = -1;
-  for (let tau = 1; tau <= tauMax; tau++) {
-    let s = 0;
-    for (let j = 0; j < w; j++) { const dif = x[j] - x[j + tau]; s += dif * dif; }
-    soma += s;
-    d[tau] = soma > 0 ? (s * tau) / soma : 1;
-    if (achado < 0 && tau > tauMin && d[tau] < 0.15) achado = tau;
-    if (achado > 0 && tau > achado && d[tau] > d[tau - 1]) break;
-  }
-  if (achado < 0) return 0;
-  let t = achado;
-  while (t + 1 <= tauMax && d[t + 1] && d[t + 1] < d[t]) t++;
-  const f = srr / t;
-  return 69 + 12 * Math.log2(f / 440);
-}
+const detectarNota = () => detectarAltura(mic.analisador, mic.buf);
 
 function refEm(t) {
   if (!melodia) return 0;
@@ -2331,7 +2215,7 @@ function atualizarNota(t) {
   // ficar calado (mais de 1 s) enquanto a música tem canto também conta, para não ganhar nota sem cantar
   const temCanto = refEm(t - 0.03) || refEm(t - 0.6) || refEm(t + 0.6);
   if (ultimaNota > 0) {
-    const d = desafinacao(notaFirme(t) || ultimaNota);
+    const d = desafinacao(notaFirme(t) || ultimaNota, notasDoTom());
     placar.total++;
     placar.ouvidos = (placar.ouvidos || 0) + 1;
     if (d > 0.5) placar.errado = (placar.errado || 0) + 1;
@@ -2361,19 +2245,21 @@ let sonsNota = {}; // arquivos de static/sons, lidos quando o palco abre
 function mostrarResultado() {
   const n = notaFinal();
   if (!melodia || !notaLigada || !notaPermitida() || n == null || !placar.ouvidos) return false;
-  const chave = "recorde-afinacao:" + tocando.id; // a conta mudou: os recordes antigos ("recorde:") não valem mais
+  const quase = Math.max(0, 2 * (placar.total - (placar.errado || 0) - (placar.mudo || 0) - placar.pontos)); // vale meio ponto
+  const partes = [["afinado", placar.pontos - quase / 2], ["quase", quase], ["fora do tom", placar.errado || 0], ["calado", placar.mudo || 0]];
+  return 20000 + desenharResultado(n, partes, placar.total, "recorde-afinacao:" + tocando.id); // tempo na tela; a conta mudou: os recordes antigos ("recorde:") não valem mais
+}
+function desenharResultado(n, partes, total, chave) {
   const recorde = Number(localStorage.getItem(chave) || 0);
   const novo = n > recorde;
   if (novo) localStorage.setItem(chave, n);
-  const quase = Math.max(0, 2 * (placar.total - (placar.errado || 0) - (placar.mudo || 0) - placar.pontos)); // vale meio ponto
-  const partes = [["afinado", placar.pontos - quase / 2], ["quase", quase], ["fora do tom", placar.errado || 0], ["calado", placar.mudo || 0]];
-  $("#resultado-partes").innerHTML = partes.map(([nome, v]) => [nome, Math.round((100 * v) / placar.total)]).filter(([, v]) => v > 0)
+  $("#resultado-partes").innerHTML = partes.map(([nome, v]) => [nome, Math.round((100 * v) / total)]).filter(([, v]) => v > 0)
     .map(([nome, v]) => `<span><b>${v}%</b> ${nome}</span>`).join("");
   $("#resultado-frase").textContent = fraseDa(n);
   $("#resultado-recorde").textContent = novo ? (recorde ? `Novo recorde! (antes: ${recorde})` : "Primeiro recorde desta música!")
     : `Recorde desta música: ${recorde}`;
   $("#resultado").classList.remove("escondido");
-  return 20000 + formarNota($("#resultado"), n, { ctx, destino: ganho, sons: sonsNota, visual: visualAtual(), aoAparecer: verificarFila }); // tempo na tela
+  return formarNota($("#resultado"), n, { ctx, destino: ganho, sons: sonsNota, visual: visualAtual(), aoAparecer: verificarFila });
 }
 
 // ================================================================ dueto
@@ -2985,7 +2871,7 @@ $("#sub-abas").addEventListener("click", (ev) => {
 let tagEditando = null; // nome da tag aberta para renomear
 async function carregarTags() {
   if (WEB || !acesso.admin) return;
-  try { tagsAdmin = await api("/api/tags"); desenharTags(); } catch (e) { $("#tag-conta").textContent = e.message; }
+  try { tagsAdmin = await api("/api/tags"); desenharTags(); } catch (e) { $("#tag-conta").textContent = /rota não encontrada/.test(e.message) ? "O nerdookê aberto ainda é o de antes da atualização. Rode parar-nerdoke.sh e abra de novo: fechar só a janela não basta." : e.message; }
 }
 const quantasMusicas = (n) => `${n} música${n === 1 ? "" : "s"}`;
 function desenharTags() {
@@ -3538,6 +3424,72 @@ if (!MODO_PALCO) {
     }
     atualizarRemoto();
   }
+  // ---- tom e nota do vídeo do YouTube: o som do palco passa por esta janela (tom-video.js) e, com o microfone,
+  // serve para dar a nota (nota-video.js)
+  let somVideo = null, ouvinte = null, tomN = 0, videoDe = null, ligandoSom = false;
+  function desenharSomVideo() {
+    const pode = podeMudarTom();
+    $("#rc-yt-valor").textContent = tomN > 0 ? `+${tomN}` : tomN < 0 ? `−${-tomN}` : "0";
+    $("#rc-yt-menos").disabled = $("#rc-yt-mais").disabled = $("#rc-yt-ligar").disabled = !pode || ligandoSom;
+    $("#rc-yt-ligar").classList.toggle("escondido", !!somVideo);
+    $("#rc-yt-ligar").textContent = notaPermitida() ? "🎤 Ligar nota e tom" : "🎵 Ligar tom";
+    $("#rc-yt-titulo").textContent = ouvinte ? "🎤 Ouvindo a música e a sua voz: a nota sai no fim do vídeo" : somVideo ? "🎬 Vídeo do YouTube, sem nota" : "🎬 Vídeo do YouTube: não dá para gerar nota sem ligar o som";
+    $("#rc-yt-dica").textContent = !pode ? "Este navegador não ouve o som do vídeo: use o Chrome ou o Edge no computador."
+      : somVideo ? "O som está saindo por esta janela: deixe ela aberta. A nota é aproximada, porque o vídeo não tem a voz do cantor."
+      : "Ligue no começo da música. O navegador pede para compartilhar: escolha a guia “nerdookê: palco”, com o áudio ligado.";
+  }
+  function acompanharSomDoVideo(tela, d) {
+    if (tela === "youtube" && d.yt !== videoDe) { videoDe = d.yt; tomN = 0; somVideo?.setTom(0); ouvinte?.zerar(); } // cada vídeo começa do zero
+    if (tela !== "youtube") videoDe = null; // o mesmo vídeo de novo também
+    if (tela === "palco") somVideo?.desligar(); // música do catálogo: o som volta a sair direto do palco
+    if (ouvinte && !notaPermitida()) { ouvinte.parar(); ouvinte = null; }
+    desenharSomVideo();
+  }
+  async function ligarSomVideo() {
+    if (somVideo || ligandoSom) return;
+    ligandoSom = true;
+    desenharSomVideo();
+    try {
+      const som = await ligarTomDoVideo(() => {
+        ouvinte?.parar();
+        somVideo = ouvinte = null;
+        if (estadoPalco?.tela === "youtube") toast("O som do vídeo desligou aqui: ele segue no tom original e sem nota.", 5000);
+        tomN = 0;
+        desenharSomVideo();
+      });
+      somVideo = som;
+      if (estadoPalco?.tela === "palco") som.desligar(); // a música trocou enquanto o navegador perguntava
+      else {
+        canal.postMessage({ tipo: "som-fora" });
+        if (notaPermitida()) {
+          const microfone = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } })
+            .catch((e) => toast("Sem nota: não consegui usar o microfone (" + e.message + "). O tom funciona.", 6000));
+          if (microfone && somVideo === som) ouvinte = ouvirVideo(som.ctx, som.fonte, microfone, () => tomN);
+          else microfone?.getTracks().forEach((t) => t.stop());
+        }
+      }
+    } catch (e) { toast(e.message, 7000); }
+    ligandoSom = false;
+    desenharSomVideo();
+  }
+  async function mudarTomVideo(dt) {
+    await ligarSomVideo();
+    if (somVideo) { tomN = Math.max(-12, Math.min(12, tomN + dt)); somVideo.setTom(tomN); }
+    desenharSomVideo();
+  }
+  function fecharNotaDoVideo(id) {
+    if (!ouvinte || id !== videoDe) return;
+    const r = ouvinte.resultado();
+    ouvinte.zerar();
+    if (r.motivo) return toast(`Sem nota: ${r.motivo}.`, 7000);
+    tomN = 0;
+    somVideo.setTom(0); // os sons da nota saem no tom deles
+    canal.postMessage({ tipo: "yt-nota", id, ...r });
+  }
+  $("#rc-yt-ligar").addEventListener("click", ligarSomVideo);
+  $("#rc-yt-menos").addEventListener("click", () => mudarTomVideo(-1));
+  $("#rc-yt-mais").addEventListener("click", () => mudarTomVideo(1));
+
   function atualizarRemoto() {
     const vivo = palcoVivo(), d = vivo ? estadoPalco : null;
     $("#aba-palco-luz").classList.toggle("on", vivo);
@@ -3554,7 +3506,7 @@ if (!MODO_PALCO) {
     $("#rc-controles").classList.toggle("escondido", tela !== "palco");
     renderOpcoes(tela === "palco" ? d?.opcoes : null, d?.ctrl || {});
     $("#rc-yt").classList.toggle("escondido", tela !== "youtube");
-    $("#rc-yt-baixar").classList.toggle("escondido", !d?.ytBaixar);
+    acompanharSomDoVideo(tela, d);
     $("#rc-placar").classList.toggle("escondido", d?.placar == null);
     if (d?.placar != null) $("#rc-placar-valor").textContent = d.placar;
     $("#rc-proximo").classList.toggle("escondido", !d?.proximo);
@@ -3626,6 +3578,7 @@ if (!MODO_PALCO) {
   }
 
   canal?.addEventListener("message", ({ data: d }) => {
+    if (d.tipo === "yt-fim") fecharNotaDoVideo(d.id);
     if (d.tipo === "estado" || d.tipo === "pronto") {
       ultimoEstado = Date.now();
       if (d.tipo === "estado") { estadoPalco = d; aplicarEstado(d); }
@@ -3659,7 +3612,7 @@ if (!MODO_PALCO) {
       duracao: tocando?.duracaoReal || tocando?.duracao, cantor: cantorAtual,
       placar: tocando && notaLigada && melodia && notaPermitida() ? notaFinal() ?? "—" : null,
       proximo: proximoItem ? { nome: proximoItem.nome, musica: $("#proximo-musica").textContent, cont: $("#proximo-contagem").textContent } : null,
-      ytBaixar: !!ytAtual && podeBaixar(), tela_cheia: !!document.fullscreenElement, ctrl, opcoes: estadoOpcoes(),
+      yt: ytAtual?.id, tela_cheia: !!document.fullscreenElement, ctrl, opcoes: estadoOpcoes(),
       somPreso: somPreso(), guia: { on: !!status.voz_guia, vol: status.volume_guia ?? 35 },
       tamanho_letra: status.tamanho_letra || 100, atraso_som: status.atraso_som || 0 });
   }
@@ -3685,6 +3638,8 @@ if (!MODO_PALCO) {
     if (d.tipo === "ping") return enviarEstado();
     if (d.tipo === "abrir") { if (tocando) fecharPalco(); return abrirPalco(d.id, d.opcoes || {}); }
     if (d.tipo === "youtube") { if (tocando) fecharPalco(); if (ytAtual) fecharYouTube(); return abrirYouTube(d.id, d.titulo, d.cantor); }
+    if (d.tipo === "yt-nota") return mostrarNotaVideo(d);
+    if (d.tipo === "som-fora") { if (!gravacao) fecharMic(); return; } // o som sai pela janela principal: a voz daqui voltaria no meio da música
     if (d.tipo === "item") return iniciarItem(d.it);
     if (d.tipo === "parar") { if (tocando) fecharPalco(); else if (ytAtual) fecharYouTube(); return; }
     if (d.tipo === "clicar") { const el = document.getElementById(d.id); if (el && !el.disabled) el.click(); return enviarEstado(); }

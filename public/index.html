@@ -50,7 +50,7 @@
     </h2>
     <ul id="lista-res" class="lista lista-yt"></ul>
     <p id="aviso-yt" class="aviso escondido"></p>
-    <button id="btn-buscar-yt" class="btn btn-buscar-yt escondido">🔎 Não é essa? Buscar no YouTube</button>
+    <button id="btn-buscar-yt" class="btn btn-buscar-yt escondido">🔎 Não é essa? Buscar karaokê no YouTube</button>
   </div>
 </section>
 
@@ -73,8 +73,9 @@
     <button class="btn" data-rc="proximo-nao">Agora não</button>
   </div>
   <div id="rc-yt" class="rc-yt escondido">
-    <span>Tocando no YouTube. O tom de vídeos do YouTube muda só pelo EasyEffects.</span>
-    <button class="btn" data-rc="yt-baixar" id="rc-yt-baixar">Baixar para o catálogo</button>
+    <span><span id="rc-yt-titulo"></span><small id="rc-yt-dica"></small></span>
+    <button class="btn btn-primario" id="rc-yt-ligar">🎤 Ligar nota e tom</button>
+    <span class="rc-yt-tom">Tom <button class="btn" id="rc-yt-menos" aria-label="Baixar o tom do vídeo">−</button><b id="rc-yt-valor" aria-live="polite">0</b><button class="btn" id="rc-yt-mais" aria-label="Subir o tom do vídeo">+</button></span>
     <button class="btn" data-rc="yt-voltar">⏹ Parar</button>
   </div>
   <div id="rc-placar" class="rc-placar escondido">Nota agora: <b id="rc-placar-valor">—</b></div>
@@ -356,7 +357,7 @@
         <div class="opcao-texto">
           <b>Baixar as músicas do YouTube</b>
           <small>“Baixar e cantar” guarda o áudio no catálogo: dá para mudar o tom, ter nota e cantar sem internet.
-            Desligado, os vídeos tocam direto no YouTube.</small>
+            Vale para Importar músicas; os karaokês da tela Buscar tocam em vídeo, sem baixar.</small>
           <small class="alerta">Os termos de uso do YouTube não permitem baixar vídeos. Fica a seu critério para uso pessoal.</small>
         </div>
         <label class="chave"><input id="cfg-download" type="checkbox" aria-label="Baixar as músicas do YouTube"><span class="trilho"></span></label>
@@ -580,8 +581,6 @@
   <div class="yt-barra">
     <button id="yt-voltar" class="btn">← Voltar</button>
     <span id="yt-titulo" class="yt-titulo"></span>
-    <span class="yt-dica">Tom: o YouTube não deixa o app mudar. Use o EasyEffects (veja o LEIAME)<span id="yt-dica-baixar"> ou baixe para o catálogo</span>.</span>
-    <button id="yt-baixar" class="btn escondido">Baixar para o catálogo</button>
   </div>
 </section>
 
@@ -704,7 +703,7 @@
     </div>
   </div>
   <div class="rodape-janela pv-rodape">
-    <button id="pv-outras" class="btn pv-outras escondido" title="Procurar outras gravações desta música no YouTube">🔎 Outras versões no YouTube</button>
+    <button id="pv-outras" class="btn pv-outras escondido" title="Procurar karaokês desta música no YouTube">🔎 Versões em karaokê no YouTube</button>
     <button id="pv-editar" class="btn escondido" title="Letra, refrão, tags e corte do final">✏ Editar</button>
     <button id="pv-fila" class="btn">+ Pôr na fila</button>
     <button id="pv-cantar" class="btn btn-primario">🎤 Cantar agora</button>
@@ -725,11 +724,6 @@
   </div>
 </div>
 
-<div id="preparo" class="preparo escondido" role="status" aria-live="polite">
-  <div class="preparo-roda" aria-hidden="true"></div>
-  <div class="preparo-texto"><b id="preparo-titulo"></b><span id="preparo-fase"></span><small id="preparo-falta"></small></div>
-  <button id="preparo-cancelar" class="btn btn-pequeno" title="Não abrir o palco quando ficar pronta">✕</button>
-</div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <div id="ajuda-atalhos" class="ajuda-atalhos escondido" role="dialog" aria-label="Atalhos do teclado">
   <div class="ajuda-caixa">

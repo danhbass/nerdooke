@@ -26,8 +26,7 @@ const api = async (url, corpo, ms = 10000) => {
     throw e.name === "AbortError" ? new Error("A TV demorou a responder. Tente de novo.") : e;
   } finally { clearTimeout(t); }
 };
-const SEM_TRECHO = WEB ? "Vídeo de karaokê do YouTube: toca direto na TV, no tom do vídeo."
-  : "Sem o download do YouTube ligado no computador, não dá para ouvir um trecho nem mudar o tom.";
+const SEM_TRECHO = "🎬 Karaokê do YouTube: o vídeo toca na TV. O tom e a nota (aproximada) são ligados no computador, com o vídeo tocando.";
 let toastTimer;
 function toast(msg, ms = 3000) {
   $("#toast").textContent = msg;
@@ -41,8 +40,8 @@ const meus = new Set((() => { try { const v = JSON.parse(localStorage.getItem("m
 const meuNome = () => localStorage.getItem("nome") || "";
 
 // ---------------------------------------------------------------- busca
-let catalogo = [], resultadosYT = [], podeBaixar = false;
-let timer = null, seq = 0, catalogoEm = 0; // a busca do YouTube traz a gravação original (a voz sai no Demucs)
+let catalogo = [], resultadosYT = [], soKaraoke = false; // soKaraoke: veio de "Versões em karaokê no YouTube"
+let timer = null, seq = 0, catalogoEm = 0; // a busca do YouTube traz só karaokês, que tocam em vídeo na TV
 
 const soLetras = (s) => s.replace(/[^\p{L}\p{N} ]/gu, "");
 async function carregarCatalogo() {
@@ -71,7 +70,7 @@ function linha(tipo, id, capa, titulo, sub, dur, karaoke) {
 }
 function renderResultados() {
   const q = $("#busca").value.trim();
-  const locais = q ? filtrar(q) : [];
+  const locais = q && !soKaraoke ? filtrar(q) : [];
   const vistos = new Set(locais.map((m) => m.id));
   const html = locais.map((m) => linha("m", m.id, "", m.titulo, m.artista, m.duracao, m.instrumental && !m.instr_separado));
   for (const v of resultadosYT) {
@@ -105,14 +104,14 @@ async function buscarYT() {
   const minha = ++seq;
   ytBuscado = termo;
   $("#btn-buscar-yt").classList.add("escondido");
-  $("#yt-aviso").textContent = "Procurando no YouTube…";
+  $("#yt-aviso").textContent = "Procurando karaokês no YouTube…";
   $("#yt-aviso").classList.remove("escondido");
   try {
-    const res = await api(`/api/youtube/busca?q=${encodeURIComponent(termo)}&original=1`);
+    const res = await api(`/api/youtube/busca?q=${encodeURIComponent(termo)}&karaoke=1`);
     if (minha !== seq) return;
     resultadosYT = res;
     $("#yt-aviso").classList.toggle("escondido", res.length > 0);
-    $("#yt-aviso").textContent = "Nada encontrado no YouTube.";
+    $("#yt-aviso").textContent = "Nenhum karaokê desta música no YouTube.";
     renderResultados();
   } catch (e) {
     if (minha !== seq) return;
@@ -142,12 +141,14 @@ $("#vistas").addEventListener("click", (ev) => {
 // Busca limpa: ao voltar para "Escolher música", depois de entrar na fila e ao tocar numa tag de sugestões
 function limparBusca() {
   $("#busca").value = "";
+  soKaraoke = false;
   resultadosYT = []; ytBuscado = ""; ++seq;
   atualizarLimpar();
   mostrarVista(vista);
 }
 
 $("#busca").addEventListener("input", () => {
+  soKaraoke = false;
   if (vista !== "escolher") mostrarVista("escolher");
   const q = $("#busca").value.trim();
   $("#resultados").classList.toggle("escondido", !q);
@@ -197,7 +198,7 @@ let pv = null, seqTrecho = 0;
 async function abrirPrevia(alvo) {
   pararTrecho();
   const meu = pv = { ...alvo, dados: null, tom: alvo.musica ? alvo.musica.tom || 0 : 0, parte: null };
-  let semTrecho = !!(alvo.yt && !podeBaixar);
+  const semTrecho = !!alvo.yt; // vídeo: toca direto do YouTube
   $("#pv-titulo").textContent = alvo.musica ? alvo.musica.titulo : alvo.yt.titulo;
   $("#pv-artista").textContent = alvo.musica ? alvo.musica.artista : alvo.yt.canal;
   $("#pv-outras").classList.toggle("escondido", !alvo.musica);
@@ -215,11 +216,6 @@ async function abrirPrevia(alvo) {
     if (pv !== meu) return;
     pv.dados = d;
     if (alvo.musica && !pv.tomMexido) pv.tom = d.tom || 0; // não desfaz o tom escolhido enquanto carregava
-    if (alvo.yt && d.trecho_possivel != null && semTrecho === d.trecho_possivel) { // o computador mudou o download
-      semTrecho = !d.trecho_possivel;
-      $("#pv-bloco-tom").classList.toggle("escondido", semTrecho);
-      $("#pv-aviso").textContent = semTrecho ? SEM_TRECHO : "";
-    }
     mostrarTom();
   } catch (e) { if (pv === meu) $("#pv-letra").innerHTML = `<p class="vazio">${esc(e.message)}</p>`; return; }
   const d = pv.dados;
@@ -241,7 +237,6 @@ async function abrirPrevia(alvo) {
     const temRefrao = d.refrao != null && (d.refrao_manual || d.refrao - (d.inicio ?? 0) >= 3);
     $("#pv-ouvir-refrao").disabled = !temRefrao;
     $("#pv-ouvir-refrao").classList.toggle("escondido", !temRefrao);
-    if (alvo.yt) $("#pv-aviso").textContent = "O trecho vem do YouTube e leva uns 10 segundos para chegar.";
   }
 }
 
@@ -296,14 +291,12 @@ async function ouvirTrecho(parte) {
   pv.ini = ini;
   const vez = ++seqTrecho;
   $(parte === "refrao" ? "#pv-ouvir-refrao" : "#pv-ouvir-inicio").classList.add("tocando");
-  const base = pv.yt ? "O trecho vem do YouTube e leva uns 10 segundos para chegar." : "";
-  $("#pv-aviso").textContent = pv.yt ? "Buscando o trecho no YouTube…" : "Carregando…";
-  if (!WEB) a.src = pv.musica ? `/api/trecho/${pv.musica.id}?ini=${ini}&dur=${dur}&tom=${pv.tom}`
-    : `/api/trecho-yt?id=${pv.yt.id}&ini=${ini}&dur=${dur}&tom=${pv.tom}`;
+  $("#pv-aviso").textContent = "Carregando…";
+  if (!WEB) a.src = `/api/trecho/${pv.musica.id}?ini=${ini}&dur=${dur}&tom=${pv.tom}`;
   try {
     if (WEB) await tocarTrecho(a, pv.musica.id, parte, pv.tom, () => vez === seqTrecho && !!pv?.parte);
     else await a.play();
-    if (vez === seqTrecho) $("#pv-aviso").textContent = base;
+    if (vez === seqTrecho) $("#pv-aviso").textContent = "";
   } catch (e) {
     if (vez === seqTrecho && e.name !== "AbortError") { $("#pv-aviso").textContent = "Não consegui tocar o trecho."; pararTrecho(); }
   }
@@ -333,12 +326,13 @@ function mudarTom(dt) {
 $("#pv-tom-menos").addEventListener("click", () => mudarTom(-1));
 $("#pv-tom-mais").addEventListener("click", () => mudarTom(1));
 $("#pv-tom-original").addEventListener("click", () => pv && mudarTom(-pv.tom));
-// música do catálogo: procurar outras gravações dela no YouTube (fecha a prévia e mostra os resultados)
+// música do catálogo: procurar karaokês dela no YouTube (fecha a prévia e mostra os resultados)
 $("#pv-outras").addEventListener("click", () => {
   if (!pv?.musica) return;
   const m = pv.musica;
   $("#previa").close();
   $("#busca").value = `${m.titulo} ${(m.artista || "").replace(/\s*&\s*/g, " ")}`.trim();
+  soKaraoke = true;
   mostrarVista("escolher");
   atualizarLimpar();
   $("#resultados").classList.remove("escondido");
@@ -354,7 +348,7 @@ $("#pv-fila").addEventListener("click", async (ev) => {
   if (!pv || ev.currentTarget.disabled) return;
   if (!$("#pv-nome").value.trim()) { toast("Escreva seu nome"); return $("#pv-nome").focus(); }
   const { musica, yt, tom } = pv;
-  const corpo = musica ? { musica: musica.id, tom } : { youtube: { id: yt.id, titulo: yt.titulo, canal: yt.canal }, ...(podeBaixar ? { tom } : {}) };
+  const corpo = musica ? { musica: musica.id, tom } : { youtube: { id: yt.id, titulo: yt.titulo, canal: yt.canal } };
   const b = ev.currentTarget;
   b.disabled = true; // dois toques rápidos não põem a pessoa duas vezes na fila
   try { if (await porNaFila(corpo)) $("#previa").close(); } finally { b.disabled = false; }
@@ -371,7 +365,6 @@ async function atualizar() {
     if (WEB && /QR code/.test(e.message)) { toast(e.message, 6000); conviteVencido = Date.now() + 60000; } // só avisa de novo daqui a 1 minuto
     return;
   } finally { atualizando = false; }
-  podeBaixar = r.pode_baixar;
   temaCelular(r.tema);
   const a = r.agora || {};
   const temAlgo = a.tela === "palco" || a.tela === "youtube";

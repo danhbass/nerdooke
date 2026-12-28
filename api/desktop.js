@@ -154,7 +154,8 @@ async function buscarYouTube(q) {
   const catalogo = await dados("catalogo.json", []).catch(() => []);
   const baixados = (catalogo.porVideo ??= new Map(catalogo.map((m) => [/\[([A-Za-z0-9_-]{11})\]\.\w+$/.exec(m.arquivo || "")?.[1], m.id])));
   const nota = (t) => (/com letra|lyrics|letra na tela/i.test(t) ? 2 : 0) + (/karaok/i.test(t) ? 1 : 0) - (/instrumental|playback|sem letra/i.test(t) ? 3 : 0);
-  return itens.map((v) => ({ id: v.id, titulo: v.titulo, canal: v.canal, miniatura: `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`, duracao: v.dur || null,
+  // só o que se diz karaokê no título: a gravação com a voz do cantor não entra
+  return itens.filter((v) => /karaok|sing ?along/i.test(v.titulo)).map((v) => ({ id: v.id, titulo: v.titulo, canal: v.canal, miniatura: `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`, duracao: v.dur || null,
     karaoke: KARAOKE.test(v.titulo), no_catalogo: baixados.get(v.id) || null })).sort((a, b) => nota(b.titulo) - nota(a.titulo));
 }
 async function previaYouTube(titulo, canal, duracao) {
