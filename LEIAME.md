@@ -1,7 +1,7 @@
 # nerdookê na internet
 
-As telas do nerdooke_completo publicadas na Vercel (grátis), em <https://nerdooke.vercel.app>. As músicas vêm do Google Drive; a fila,
-as configurações e o histórico ficam no Upstash. Esta pasta continua se chamando `nerdooke_compact`, mas a versão compacta foi
+As telas do nerdookê do computador publicadas na Vercel (grátis), em <https://nerdooke.vercel.app>. As músicas vêm do Google Drive; a fila,
+as configurações e o histórico ficam no Upstash. Esta é a pasta `site` do nerdookê; a versão compacta, que ficava aqui, foi
 retirada em 28/12/2026. A última versão dela está na marca `compacto-final` do git.
 
 | Página | Quem usa |
@@ -13,8 +13,8 @@ retirada em 28/12/2026. A última versão dela está na marca `compacto-final` d
 
 ## No dia a dia
 
-- **Músicas:** no nerdooke_completo, Admin → Catálogo → **☁ Enviar ao site** (ou `python3 drive.py sincronizar`).
-- **Telas:** `public/static/`, `public/index.html`, `public/celular.html` e `api/_sugestoes.js` são copiados do nerdooke_completo pelo
+- **Músicas:** no nerdookê do computador, Admin → Catálogo → **☁ Enviar ao site** (ou `python3 drive.py sincronizar`).
+- **Telas:** `public/static/`, `public/index.html`, `public/celular.html` e `api/_sugestoes.js` são copiados do nerdookê do computador pelo
   `python3 publicar-site.py` de lá. Não mude esses arquivos aqui: a próxima cópia apaga a mudança. Depois, commit e `git push github main`.
 - **Conferir:** `/api/saude` responde se o Drive e o banco funcionam (`true` ou `false`) e quando a autorização do Drive vence (`0` = não vence).
 
@@ -31,14 +31,14 @@ retirada em 28/12/2026. A última versão dela está na marca `compacto-final` d
 |---|---|
 | `ADMIN_SENHA_HASH` e `SEGREDO` | as duas linhas que o `gerar-hash.mjs` mostra (só o que vem depois do `=`) |
 | `ADMIN_EMAIL` | *(opcional)* o email do admin, se não for o padrão |
-| `DRIVE_CHAVES` | o conteúdo de `~/.config/nerdooke/drive.json` (veja o LEIAME do nerdooke_completo) |
+| `DRIVE_CHAVES` | o conteúdo de `~/.config/nerdooke/drive.json` (veja o LEIAME do nerdookê do computador) |
 | `KV_REST_API_URL` e `KV_REST_API_TOKEN` | criadas sozinhas ao ligar o Upstash (Storage → Create Database → Upstash for Redis, plano Free) |
 | `YOUTUBE_API_KEY` | *(opcional)* sem ela, usa a busca gratuita do YouTube |
 
 Depois de mudar uma variável, faça um Redeploy. Para trocar a senha, gere um hash novo:
 
 ```bash
-cd "/mnt/de481cbc-cee2-46d2-bd19-e998187a4b38/acervo/nerdooke/nerdooke_compact" && node ferramentas/gerar-hash.mjs
+cd "/mnt/de481cbc-cee2-46d2-bd19-e998187a4b38/acervo/nerdooke/site" && node ferramentas/gerar-hash.mjs
 ```
 
 Trocar o `SEGREDO` derruba todos de uma vez: o seu login, os QR codes e os palcos emprestados.
@@ -53,7 +53,7 @@ Trocar o `SEGREDO` derruba todos de uma vez: o seu login, os QR codes e os palco
 ## Testar no próprio computador
 
 ```bash
-cd "/mnt/de481cbc-cee2-46d2-bd19-e998187a4b38/acervo/nerdooke/nerdooke_compact" && node ferramentas/servidor-local.mjs
+cd "/mnt/de481cbc-cee2-46d2-bd19-e998187a4b38/acervo/nerdooke/site" && node ferramentas/servidor-local.mjs
 ```
 
 Antes, crie um arquivo `.env` nesta pasta com as mesmas variáveis. Abra `http://localhost:3000`.

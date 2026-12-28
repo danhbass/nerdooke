@@ -1,4 +1,4 @@
-// Leitura do Google Drive do nerdookê: a pasta privada que o nerdooke_completo enche (drive.py sincronizar).
+// Leitura do Google Drive do nerdookê: a pasta privada que o nerdookê do computador enche (drive.py sincronizar).
 // DRIVE_CHAVES = conteúdo de ~/.config/nerdooke/drive.json (client_id, client_secret, refresh_token). 
 import { Erro } from "./_comum.js";
 
