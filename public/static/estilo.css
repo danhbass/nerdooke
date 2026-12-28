@@ -722,6 +722,17 @@ body.modo-palco .qr-canto.desligado { display: none !important; }
 .imp-resumo-curto { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--apagado); margin-left: auto; }
 #cfg-fila-lista { max-height: 50vh; overflow: auto; overscroll-behavior: contain; padding-right: 4px; }
 .item-letra { cursor: pointer; }
+/* Catálogo: nome | tag | letra | voz | nota | tempo | apagar, em colunas */
+@media (min-width: 901px) {
+  .item-letra { display: grid; grid-template-columns: minmax(0, 1fr) 160px 160px 132px 116px 38px 42px; gap: 8px; }
+  .item-letra .dur { text-align: right; }
+}
+.item-letra .col-tags { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.item-letra .selo.estilo { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; }
+.item-letra [data-acao="nota"] { font-size: 12px; padding: 5px 9px; white-space: nowrap; }
+.selo.andando { animation: selo-andando 1.4s ease-in-out infinite alternate; }
+@keyframes selo-andando { to { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .selo.andando { animation: none; } }
 .item-letra:hover { border-color: var(--destaque); }
 .item-letra:focus-visible { outline: 2px solid var(--destaque); outline-offset: 2px; }
 
@@ -757,6 +768,7 @@ body.modo-palco .qr-canto.desligado { display: none !important; }
   .item .titulo { white-space: normal; }
   .item .acoes-item { margin-left: auto; }
 }
+@media (min-width: 601px) and (max-width: 900px) { .item-letra { flex-wrap: wrap; gap: 6px 8px; } .item-letra .info { flex: 1 1 100%; } .item-letra .acoes-item { margin-left: auto; } }
 
 /* Importar músicas: uma busca só, no centro; estilos recolhíveis */
 .imp-busca-central { max-width: 640px; margin: 12px auto 6px; display: grid; gap: 6px; text-align: center; }

@@ -630,19 +630,13 @@
         <button id="pv-editar-letra" class="btn escondido" title="Corrigir o texto, acrescentar ou tirar linhas">✏ Editar letra</button>
         <div id="pv-letra-editor" class="pv-ref-editor escondido">
           <small class="pv-aviso">Corrija o texto e use ＋ para pôr uma frase que falta; em branco, a linha sai. Toque no tempo para ouvir. Ao salvar, a sincronia com a música é refeita.</small>
-          <div class="pv-ouvir">
-            <button id="pv-letra-salvar" class="btn btn-primario">Salvar letra</button>
-            <button id="pv-letra-cancelar" class="btn">Cancelar</button>
-          </div>
+          <button id="pv-letra-cancelar" class="btn">↺ Desfazer as mudanças da letra</button>
         </div>
         <div id="pv-ref-editor" class="pv-ref-editor escondido">
           <small id="pv-ref-dica" class="pv-aviso" aria-live="polite"></small>
           <div id="pv-ref-lista" class="pv-ref-lista"></div>
           <button id="pv-ref-mais" class="btn" title="Para músicas em que a letra do refrão muda a cada vez">＋ Outro refrão</button>
-          <div class="pv-ouvir">
-            <button id="pv-ref-salvar" class="btn btn-primario">Salvar refrão</button>
-            <button id="pv-ref-cancelar" class="btn">Cancelar</button>
-          </div>
+          <button id="pv-ref-cancelar" class="btn">↺ Desfazer as mudanças do refrão</button>
           <button id="pv-ref-sem" class="btn" title="Nada fica marcado, e a luz do refrão não pisca no palco">🚫 Esta música não tem refrão</button>
           <button id="pv-ref-auto" class="btn" title="Esquecer a escolha e deixar o app achar o refrão">↺ Voltar ao automático</button>
         </div>
@@ -685,7 +679,7 @@
     <button id="pv-tom-original" class="btn pv-tom-volta escondido">↺ Voltar ao tom original</button>
         <small class="pv-aviso">O trecho toca no tom escolhido. Dá para mudar também durante a música.</small>
       </div>
-      <div class="pv-bloco">
+      <div id="pv-bloco-nome" class="pv-bloco">
         <label class="campo">Quem vai cantar? (dueto: “Ana & Beto”)
           <input id="pv-nome" type="text" maxlength="40" list="nomes-usados" autocomplete="off">
           <datalist id="nomes-usados"></datalist>
@@ -695,8 +689,12 @@
   </div>
   <div class="rodape-janela pv-rodape">
     <button id="pv-outras" class="btn pv-outras escondido" title="Procurar outras gravações desta música no YouTube">🔎 Outras versões no YouTube</button>
+    <button id="pv-editar" class="btn escondido" title="Letra, refrão, tags e corte do final">✏ Editar</button>
     <button id="pv-fila" class="btn">+ Pôr na fila</button>
     <button id="pv-cantar" class="btn btn-primario">🎤 Cantar agora</button>
+    <span id="pv-pendente" class="pv-aviso escondido" aria-live="polite">● Mudanças não salvas</span>
+    <button id="pv-cancelar" class="btn escondido">Cancelar</button>
+    <button id="pv-salvar" class="btn btn-primario escondido">Salvar</button>
   </div>
 </dialog>
 

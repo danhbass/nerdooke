@@ -69,7 +69,7 @@ function mostrarTela(id) {
   if (id.startsWith("tela-")) abaAtual = id;
   document.querySelectorAll("#abas button[data-aba]").forEach((b) => b.classList.toggle("ativo", b.dataset.aba === id));
   atualizarMini();
-  if (id === "tela-admin") { carregarAdmin().catch((e) => toast(e.message)); renderAdmin(); }
+  if (id === "tela-admin") { carregarAdmin().catch((e) => toast(e.message)); renderAdmin(); if (WEB && $("#adm-salas").classList.contains("ativa")) carregarSalas(); }
   if (id === "tela-buscar") {
     renderResultados();
     if (matchMedia("(pointer: fine)").matches) setTimeout(() => $("#campo-busca").focus(), 50); // tablet: sem teclado pulando
@@ -262,33 +262,37 @@ function filtrarBusca(texto = $("#campo-busca").value) {
   });
 }
 
+// o andamento de cada parte da música no Catálogo: letra, voz e nota
+const selo = (texto, classe = "", dica = "") => `<span class="selo ${classe}"${dica ? ` title="${esc(dica)}"` : ""}>${texto}</span>`;
+const ativa = (t) => !!t && (t.estado === "rodando" || t.estado === "fila");
 function seloLetra(m) {
-  if (m.letra === "sinc" && m.alinhada)
-    return `<span class="selo bom" title="Os tempos da letra foram ajustados a esta versão de karaokê">letra alinhada ✓</span>`;
-  if (m.letra === "sinc" && m.letra_fonte === "voz")
-    return `<span class="selo bom" title="Não havia letra sincronizada pronta: os tempos foram marcados ouvindo a voz. Se algo ficar fora, use S no palco">letra pela voz ✓</span>`;
-  if (m.letra === "sinc") return `<span class="selo bom">letra sincronizada</span>`;
-  if (m.letra === "simples") return m.instr_separado || m.tarefa?.estado === "ok"
-    ? `<span class="selo meh">letra sem tempo</span>`
-    : `<span class="selo meh" title="Depois de tirar a voz, a letra é sincronizada ouvindo o cantor">letra: sincroniza após tirar a voz</span>`;
-  if (m.letra === "nao") return `<span class="selo">sem letra</span>`;
-  return `<span class="selo">letra…</span>`;
+  const t = tarefas[m.id];
+  if (ativa(tarefas["letra-" + m.id]) || (ativa(t) && (t.etapa === "letra" || t.etapa === "letra-voz")))
+    return selo("Letra sincronizando…", "meh andando", "Comparando a letra com a voz do cantor");
+  if (m.letra === "sinc" && m.letra_motivo) return selo("Letra não sincronizada", "meh", `A letra foi corrigida, mas os tempos ficaram como estavam: ${m.letra_motivo}`);
+  if (m.letra === "sinc") return selo("Letra sincronizada", "bom", m.alinhada ? "Os tempos da letra foram ajustados a esta versão de karaokê"
+    : m.letra_fonte === "voz" ? "Não havia letra sincronizada pronta: os tempos foram marcados ouvindo a voz" : "");
+  if (m.letra === "simples") return selo("Letra sem tempo", "meh", m.instr_separado ? "" : "Depois de extrair a voz, a letra é sincronizada ouvindo o cantor");
+  if (m.letra === "nao") return selo("Sem letra");
+  return selo("Buscando letra…");
 }
-
 function seloVoz(m) {
   const t = tarefas[m.id];
-  if (t && (t.estado === "rodando" || t.estado === "fila"))
-    return `<span class="selo meh">${m.instrumental ? "preparando nota" : "tirando a voz"} ${t.estado === "fila" ? "(na fila)" : (t.progresso || 0) + "%"}</span>`;
-  if (m.instrumental && !m.instr_separado) return `<span class="selo bom" title="Versão de karaokê: já vem sem voz">karaokê</span>`;
-  return m.instrumental ? `<span class="selo bom" title="A voz foi separada: dá para cantar com ou sem ela">com e sem voz</span>` : `<span class="selo">com voz</span>`;
+  if (m.instr_separado || (ativa(t) && t.cantavel)) return selo("Voz extraída", "bom", "Dá para cantar com ou sem a voz do cantor");
+  if (m.instrumental) return selo("Karaokê", "bom", "Versão de karaokê: já vem sem voz");
+  if (ativa(t)) return t.estado === "fila" ? selo("Voz na fila", "meh") : selo(`Extraindo voz ${t.progresso || 0}%`, "meh andando");
+  return selo("Voz não extraída");
 }
-
 function processandoNota(m) {
   const t = tarefas[m.id];
-  return t && t.tipo === "demucs" && (t.estado === "rodando" || t.estado === "fila");
+  return ativa(t) && t.tipo === "demucs";
 }
 function seloNota(m) {
-  return m.melodia ? `<span class="selo bom" title="Nota preparada: dá para pontuar a afinação">nota ✓</span>` : "";
+  const t = tarefas[m.id];
+  if (m.melodia) return selo("Nota OK", "bom", "Nota preparada: dá para pontuar a afinação");
+  if (processandoNota(m)) return t.estado === "rodando" && (t.etapa === "melodia" || !t.etapa || m.instrumental)
+    ? selo("Criando nota…", "meh andando") : selo("Nota na fila", "meh");
+  return podePreparar(m) ? `<button class="btn btn-fila" data-acao="nota" title="Separar a voz original para dar nota (alguns minutos)">Preparar nota</button>` : selo("Sem nota");
 }
 // versões karaokê também: o servidor procura a gravação original para tirar a melodia
 const podePreparar = (m) => status.demucs && !m.melodia && !processandoNota(m);
@@ -300,6 +304,7 @@ function renderLista() {
   if (abaAtual === "tela-buscar") renderResultados();
 }
 function renderAdmin() {
+  if (WEB) return; // o Catálogo é só no computador
   // ---- Admin: manutenção
   mostrarFiltros();
   const adm = filtradosAdmin();
@@ -307,17 +312,12 @@ function renderAdmin() {
     : adm.length === catalogo.length ? `${catalogo.length} música(s) no catálogo.`
     : `${adm.length} de ${catalogo.length} música(s) neste filtro.`;
   const linha = (m) => `
-    <li class="item item-letra" data-id="${esc(m.id)}" tabindex="0" title="Ver a letra">
+    <li class="item item-letra" data-id="${esc(m.id)}" tabindex="0" title="Editar">
       <div class="info"><div class="titulo">${esc(m.titulo)}</div><div class="artista">${esc(m.artista || "—")}</div></div>
-      ${m.tags.map((t) => `<span class="selo estilo">${esc(t)}</span>`).join(" ")}
-      ${seloLetra(m)} ${seloVoz(m)} ${seloNota(m)}
-      ${m.tom ? `<span class="selo meh" title="Tom salvo para esta música">tom ${m.tom > 0 ? "+" : ""}${m.tom}</span>` : ""}
-      ${m.corte != null ? `<span class="selo" title="Termina em ${mmss(m.corte)}">✂ ${mmss(m.corte)}</span>`
-        : m.final ? `<span class="selo meh" title="Pode ter propaganda ou outro conteúdo no fim: abra para ouvir">⚠ final</span>` : ""}
+      <span class="col-tags">${m.tags.map((t) => `<span class="selo estilo" title="${esc(t)}">${esc(t)}</span>`).join(" ")}</span>
+      <span>${seloLetra(m)}</span><span>${seloVoz(m)}</span><span>${seloNota(m)}</span>
       <span class="dur">${mmss(m.duracao)}</span>
       <span class="acoes-item">
-        ${podePreparar(m) ? `<button class="btn btn-fila" data-acao="nota" title="Separar a voz original para dar nota (alguns minutos)">Preparar nota</button>` : ""}
-        <button class="btn btn-fila" data-acao="cantar" title="Cantar agora" aria-label="Cantar agora">▶</button>
         <button class="btn btn-apagar" data-acao="apagar" title="Apagar do catálogo" aria-label="Apagar do catálogo">🗑</button>
       </span>
     </li>`;
@@ -409,17 +409,16 @@ $("#lista-admin").addEventListener("click", (ev) => {
   if (!li) return;
   const m = catalogo.find((x) => x.id === li.dataset.id);
   if (!m) return;
-  if (!acao) { if (!ev.target.closest("button, a, input, select")) abrirPrevia({ musica: m }); return; }
+  if (!acao) { if (!ev.target.closest("button, a, input, select")) abrirPrevia({ musica: m }, true); return; }
   if (acao === "nota") return prepararNota(m);
   if (acao === "apagar") return apagarMusica(m);
-  if (acao === "cantar") return abrirPalco(m.id);
 });
 $("#lista-admin").addEventListener("keydown", (ev) => {
   const li = ev.target.closest(".item");
   if (!li || ev.target !== li || (ev.key !== "Enter" && ev.key !== " ")) return;
   ev.preventDefault();
   const m = catalogo.find((x) => x.id === li.dataset.id);
-  if (m) abrirPrevia({ musica: m });
+  if (m) abrirPrevia({ musica: m }, true);
 });
 let filtroTimer = null; // espera parar de digitar: redesenhar 1.500 músicas a cada tecla pesava
 $("#admin-filtro").addEventListener("input", () => { clearTimeout(filtroTimer); filtroTimer = setTimeout(renderLista, 200); });
@@ -624,20 +623,27 @@ function nomesUsados() { const n = lerJSON("nomes", []); return Array.isArray(n)
 function lembrarNome(nome) {
   localStorage.setItem("nomes", JSON.stringify([nome, ...nomesUsados().filter((n) => n !== nome)].slice(0, 20)));
 }
-async function abrirPrevia(alvo) {
+// editar (Admin → Catálogo): a mesma janela, só com a letra, o refrão, as tags e o corte. Nada vale até o Salvar.
+async function abrirPrevia(alvo, editar = false) {
   if (alvo.yt?.no_catalogo) { const m = catalogo.find((x) => x.id === alvo.yt.no_catalogo); if (m) alvo = { musica: m }; }
   pararTrecho();
-  const meu = pv = { ...alvo, dados: null, tom: alvo.musica ? alvo.musica.tom || 0 : 0, parte: null };
+  const meu = pv = { ...alvo, dados: null, tom: alvo.musica && !editar ? alvo.musica.tom || 0 : 0, parte: null, editar, modo: null }; // modo: "letra" | "refrao", o que está aberto para mexer
   const semTrecho = !!(alvo.yt && !podeBaixar());
   $("#pv-titulo").textContent = alvo.musica ? alvo.musica.titulo : alvo.yt.titulo;
   $("#pv-artista").textContent = alvo.musica ? alvo.musica.artista : alvo.yt.canal;
-  $("#pv-outras").classList.toggle("escondido", !alvo.musica);
+  $("#pv-outras").classList.toggle("escondido", !alvo.musica || editar);
+  for (const id of ["#pv-bloco-nome", "#pv-fila", "#pv-cantar"]) $(id).classList.toggle("escondido", editar);
+  $("#pv-editar").classList.toggle("escondido", editar || !alvo.musica || !acesso.admin || WEB); // no site não se edita
+  $("#pv-cancelar").classList.toggle("escondido", !editar);
+  $("#pv-salvar").classList.toggle("escondido", !editar);
+  mostrarPendente();
   $("#pv-letra").innerHTML = `<p class="pv-aviso">Procurando a letra…</p>`;
-  $("#pv-bloco-tom").classList.toggle("escondido", semTrecho);
+  $("#pv-bloco-tom").classList.toggle("escondido", semTrecho || editar);
   $("#pv-ouvir-inicio").disabled = $("#pv-ouvir-refrao").disabled = true;
   $("#pv-editar-refrao").classList.add("escondido");
   $("#pv-ref-editor").classList.add("escondido");
   mostrarCorte(true);
+  $("#pv-tag-nova").value = "";
   mostrarTags();
   $("#pv-aviso-trecho").textContent = semTrecho
     ? (WEB ? "Vídeo de karaokê do YouTube: toca direto no palco, no tom do vídeo."
@@ -653,7 +659,7 @@ async function abrirPrevia(alvo) {
     const d = await api(url);
     if (pv !== meu) return;
     pv.dados = d;
-    if (alvo.musica && !pv.tomMexido) pv.tom = d.tom || 0; // não desfaz o tom escolhido enquanto carregava
+    if (alvo.musica && !pv.tomMexido && !editar) pv.tom = d.tom || 0; // não desfaz o tom escolhido enquanto carregava
   } catch (e) {
     if (pv === meu) $("#pv-letra").innerHTML = `<p class="pv-aviso">${esc(e.message)}</p>`;
     return;
@@ -670,13 +676,14 @@ async function abrirPrevia(alvo) {
 }
 // o refrão à mostra: o que está sendo marcado na edição ou o da música
 // a música pode ter mais de um refrão (letra diferente a cada vez); o primeiro é o que toca na prévia
-const refroesDaTela = () => pv.edicao?.lista
+const refroesDaTela = () => pv.edicao?.lista || (pv.refrao?.sem ? [] : null)
   || (pv.dados.refroes || (pv.dados.refrao_idx == null ? [] : [[pv.dados.refrao_idx, pv.dados.refrao_n ?? 4]])).map(([idx, n]) => ({ idx, n }));
 const refraoDaTela = () => refroesDaTela()[pv.edicao?.k ?? 0] || { idx: null, n: 0 };
 function renderPvLetra() {
   const d = pv.dados, caixa = $("#pv-letra");
-  caixa.classList.toggle("editando", !!pv.edicao);
-  if (pv.textos) { // corrigindo a letra
+  const marcando = pv.modo === "refrao";
+  caixa.classList.toggle("editando", marcando);
+  if (pv.modo === "letra") { // corrigindo a letra
     caixa.innerHTML = `<button type="button" class="pv-mais-linha" data-mais="-1">＋ linha no começo</button>`
       + pv.textos.map((l, i) => `<div class="pv-linha-ed"><button type="button" data-ouvir="${i}" title="Ouvir a partir daqui">▶ ${mmss(l.t)}</button>`
         + `<input data-l="${i}" value="${esc(l.texto)}" class="${linhaMudou(l) ? "mudou" : ""}" aria-label="Linha ${i + 1}" autocomplete="off" placeholder="${l.i == null ? "frase que faltava" : "linha retirada"}">`
@@ -691,65 +698,125 @@ function renderPvLetra() {
       const qual = refs.findIndex((r) => r.idx === i);
       if (qual >= 0) html += `<span class="rotulo-refrao">Refrão${refs.length > 1 ? ` ${qual + 1}` : ""}</span>`;
       const noRefrao = refs.some((r) => i >= r.idx && i < r.idx + r.n);
-      html += `<p data-i="${i}" ${pv.edicao ? `tabindex="0" role="button" aria-pressed="${noRefrao}"` : ""} class="${noRefrao ? "refrao" : ""}">${esc(l.texto)}</p>`;
+      html += `<p data-i="${i}" ${marcando ? `tabindex="0" role="button" aria-pressed="${noRefrao}"` : ""} class="${noRefrao ? "refrao" : ""}">${esc(l.texto)}</p>`;
     });
     caixa.innerHTML = (d.aproximada ? `<p class="pv-aviso">Letra achada pelo título do vídeo: pode ser de outra versão.</p>` : "") + html;
   } else if (d.simples) caixa.innerHTML = `<p class="pv-aviso">Letra sem marcação de tempo.</p>` + esc(d.simples);
   else caixa.innerHTML = `<p class="pv-aviso">Não achei a letra desta música.</p>`;
 }
 
+// ---- edição: o que mudou e ainda não foi salvo
+const tagsDaTela = () => pv.tags ?? pv.musica.tags;
+const tagsMudaram = () => !!pv?.tags && JSON.stringify(pv.tags) !== JSON.stringify(pv.musica.tags);
+const corteMudou = () => !!pv?.corte && (pv.corte.ok === true || (pv.corte.fim ?? null) !== (pv.musica.corte ?? null));
+const linhasDoRefrao = (lista) => JSON.stringify(lista.map((r) => [r.idx, r.n]));
+const refraoMudou = () => !!pv && (pv.refrao !== undefined || (!!pv.edicao && linhasDoRefrao(pv.edicao.lista) !== pv.edicao.antes));
+const temMudanca = () => !!pv?.editar && (letraMudou() || refraoMudou() || tagsMudaram() || corteMudou() || !!$("#pv-tag-nova").value.trim());
+function mostrarPendente() { $("#pv-pendente").classList.toggle("escondido", !temMudanca()); }
+for (const tipo of ["click", "input", "change"]) $("#dlg-previa").addEventListener(tipo, () => { if (pv?.editar) mostrarPendente(); });
+
+let salvando = false;
+function sairDaEdicao() { // Cancelar, ✕ e Esc
+  if (salvando) return toast("Espere terminar de salvar.");
+  if (temMudanca() && !confirm("Há mudanças não salvas. Sair sem salvar?")) return;
+  if (pv) pv.saindo = true;
+  $("#dlg-previa").close();
+}
+$("#pv-cancelar").addEventListener("click", sairDaEdicao);
+$("#dlg-previa").addEventListener("click", (ev) => { // o ✕, antes do fechar comum
+  if (pv?.editar && ev.target.closest("[data-fechar]")) { ev.stopPropagation(); ev.preventDefault(); sairDaEdicao(); }
+}, true);
+$("#dlg-previa").addEventListener("keydown", (ev) => { if (ev.key === "Escape" && pv?.editar) { ev.preventDefault(); sairDaEdicao(); } });
+$("#dlg-previa").addEventListener("cancel", (ev) => { if (pv?.editar) { ev.preventDefault(); sairDaEdicao(); } });
+$("#dlg-previa").addEventListener("close", () => { // fechada por outro caminho (o voltar do celular): volta com tudo e pergunta
+  if (pv?.editar && !pv.saindo && (salvando || temMudanca())) { $("#dlg-previa").showModal(); sairDaEdicao(); }
+});
+window.addEventListener("beforeunload", (ev) => { if ($("#dlg-previa").open && (salvando || temMudanca())) ev.preventDefault(); }); // recarregar ou fechar a aba
+$("#pv-editar").addEventListener("click", () => {
+  if (!pv?.musica) return;
+  const { musica } = pv;
+  $("#dlg-previa").close();
+  abrirPrevia({ musica }, true);
+});
+$("#pv-salvar").addEventListener("click", async () => {
+  if (!pv?.editar || salvando) return;
+  juntarTagNova();
+  if (!temMudanca()) { pv.saindo = true; return $("#dlg-previa").close(); }
+  const meu = pv, m = pv.musica, avisos = [];
+  salvando = true;
+  inteira.pause();
+  pararTrecho();
+  $("#pv-salvar").disabled = $("#pv-cancelar").disabled = true;
+  $("#dlg-previa .pv-corpo").inert = true; // nada muda enquanto grava
+  toast(letraMudou() ? "Salvando e refazendo a sincronia…" : "Salvando…", 20000);
+  try { // cada parte salva deixa de ser pendente: se uma falhar, o Salvar repete só o que faltou
+    if (tagsMudaram()) { await salvarTags(meu.tags); meu.tags = null; }
+    if (corteMudou()) { await salvarCorte(meu.corte); meu.corte = null; }
+    if (refraoMudou()) { await salvarRefrao(); avisos.push("Refrão salvo."); }
+    if (letraMudou()) avisos.push(await salvarLetraEditada());
+    toast(avisos.join(" ") || "Mudanças salvas", 6000);
+    meu.saindo = true;
+    $("#dlg-previa").close();
+  } catch (e) { toast("Não consegui salvar tudo: " + e.message, 8000); } finally {
+    salvando = false;
+    $("#pv-salvar").disabled = $("#pv-cancelar").disabled = false;
+    $("#dlg-previa .pv-corpo").inert = false;
+    if (pv === meu && !meu.saindo) { mostrarTags(); mostrarCorte(); if (meu.dados) redesenharRefrao(); mostrarPendente(); }
+    canal?.postMessage({ tipo: "config" }); // o palco relê o catálogo
+    renderLista();
+  }
+});
+
 // ---- tags da música (Admin): valem na busca, nos filtros do catálogo e no visual do mascote
 function mostrarTags() {
-  const m = pv.musica, ver = !!(m && acesso.admin);
+  const m = pv.musica, ver = !!(m && acesso.admin && pv.editar);
   $("#pv-bloco-tags").classList.toggle("escondido", !ver);
   if (!ver) return;
-  $("#pv-tags").innerHTML = m.tags.map((t, i) => `<span class="pv-ref-ficha"><span>${esc(t)}</span>`
+  const tags = tagsDaTela();
+  $("#pv-tags").innerHTML = tags.map((t, i) => `<span class="pv-ref-ficha"><span>${esc(t)}</span>`
     + `<button type="button" data-tirar-tag="${i}" title="Tirar esta tag" aria-label="Tirar a tag ${esc(t)}">✕</button></span>`).join("")
     || `<small class="pv-aviso">Nenhuma tag.</small>`;
   const todas = new Set([...(sugestoes?.categorias || []).filter((c) => !c.todas && !c.historico).map((c) => c.nome), ...catalogo.flatMap((x) => x.tags)]);
-  $("#pv-tag-lista").innerHTML = `<option value="">Escolher uma tag…</option>` + [...todas].filter((t) => !m.tags.includes(t))
+  $("#pv-tag-lista").innerHTML = `<option value="">Escolher uma tag…</option>` + [...todas].filter((t) => !tags.includes(t))
     .sort((a, b) => norm(a).replace(/^[^a-z0-9]+/, "").localeCompare(norm(b).replace(/^[^a-z0-9]+/, "")))
     .map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("");
 }
 async function salvarTags(tags) {
-  const m = pv.musica;
-  try {
-    const r = await api(`/api/tags/${m.id}`, { corpo: { tags } });
-    for (const x of new Set([m, catalogo.find((c) => c.id === m.id)])) if (x) Object.assign(x, { tags: r.tags, tag_fora: r.tag_fora });
-    canal?.postMessage({ tipo: "config" });
-    if (pv?.musica === m) mostrarTags();
-    renderLista();
-    renderSugestoes();
-    return true;
-  } catch (e) { toast(e.message, 5000); }
+  const m = pv.musica, r = await api(`/api/tags/${m.id}`, { corpo: { tags } });
+  for (const x of new Set([m, catalogo.find((c) => c.id === m.id)])) if (x) Object.assign(x, { tags: r.tags, tag_fora: r.tag_fora });
+  renderSugestoes();
+}
+function mudarTags(tags) { pv.tags = [...new Set(tags)]; mostrarTags(); mostrarPendente(); }
+function juntarTagNova() {
+  const novas = $("#pv-tag-nova").value.split(",").map((t) => t.trim()).filter(Boolean);
+  $("#pv-tag-nova").value = "";
+  if (novas.length) mudarTags([...tagsDaTela(), ...novas]);
 }
 $("#pv-tags").addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-tirar-tag]");
-  if (b) salvarTags(pv.musica.tags.filter((_, i) => i !== Number(b.dataset.tirarTag)));
+  if (b) mudarTags(tagsDaTela().filter((_, i) => i !== Number(b.dataset.tirarTag)));
 });
-$("#pv-tag-lista").addEventListener("change", (ev) => { if (ev.target.value) salvarTags([...pv.musica.tags, ev.target.value]); });
-$("#pv-tag-form").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  const novas = $("#pv-tag-nova").value.split(",").map((t) => t.trim()).filter(Boolean);
-  if (novas.length && await salvarTags([...pv.musica.tags, ...novas])) $("#pv-tag-nova").value = "";
-});
+$("#pv-tag-lista").addEventListener("change", (ev) => { if (ev.target.value) mudarTags([...tagsDaTela(), ev.target.value]); });
+$("#pv-tag-form").addEventListener("submit", (ev) => { ev.preventDefault(); juntarTagNova(); });
 
 // ---- música inteira e corte do final (Admin): vídeos do YouTube podem terminar com propaganda ou outro conteúdo
 const inteira = $("#pv-inteira");
 const minSeg = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
 function mostrarCorte(abrir = false) {
-  const m = pv.musica, ver = !!(m && acesso.admin);
+  const m = pv.musica, ver = !!(m && acesso.admin && pv.editar);
   $("#pv-bloco-corte").classList.toggle("escondido", !ver);
   if (abrir) { inteira.pause(); inteira.removeAttribute("src"); inteira.load(); }
   if (!ver) return;
   if (abrir) inteira.src = `/api/audio/${m.id}`;
-  const suspeito = m.corte == null && m.final;
+  const fim = corteDaTela(), suspeito = fim == null && m.final && !pv.corte?.ok;
   $("#pv-suspeito").classList.toggle("escondido", !suspeito);
   if (suspeito) $("#pv-suspeito-texto").textContent = `⚠ Confira a partir de ${minSeg(m.final.em)}: ${m.final.motivo}. Pode ser propaganda ou outro conteúdo.`;
-  $("#pv-corte-texto").textContent = m.corte != null ? `No palco, termina em ${minSeg(m.corte)} (o arquivo continua inteiro).`
+  $("#pv-corte-texto").textContent = fim != null ? `No palco, termina em ${minSeg(fim)} (o arquivo continua inteiro).`
     : "Pare onde a música acaba e toque em “Terminar aqui”. O arquivo não é alterado.";
-  $("#pv-corte-tirar").classList.toggle("escondido", m.corte == null);
+  $("#pv-corte-tirar").classList.toggle("escondido", fim == null);
 }
+const corteDaTela = () => (pv.corte && "fim" in pv.corte ? pv.corte.fim : pv.musica.corte) ?? null;
+function mudarCorte(corte) { pv.corte = corte; mostrarCorte(); mostrarPendente(); }
 function ouvirInteira(t) { // sem esperar os dados do arquivo, o pulo se perderia
   pararTrecho();
   const ir = () => { inteira.currentTime = Math.max(0, t); inteira.play().catch(() => {}); };
@@ -758,28 +825,21 @@ function ouvirInteira(t) { // sem esperar os dados do arquivo, o pulo se perderi
   inteira.preload = "metadata";
   inteira.load();
 }
-async function salvarCorte(corpo, aviso) {
-  const m = pv.musica;
-  try {
-    const r = await api(`/api/corte/${m.id}`, { corpo });
-    for (const x of new Set([m, catalogo.find((c) => c.id === m.id)])) if (x) { x.corte = r.corte; if (corpo.ok) x.final = null; }
-    canal?.postMessage({ tipo: "config" }); // o palco relê o catálogo: vale a partir da próxima vez que a música abrir
-    toast(aviso);
-    if (pv?.musica === m) mostrarCorte();
-    renderLista();
-  } catch (e) { toast(e.message, 5000); }
+async function salvarCorte(corpo) { // vale no palco a partir da próxima vez que a música abrir
+  const m = pv.musica, r = await api(`/api/corte/${m.id}`, { corpo });
+  for (const x of new Set([m, catalogo.find((c) => c.id === m.id)])) if (x) { x.corte = r.corte; if (corpo.ok) x.final = null; }
 }
 inteira.addEventListener("play", pararTrecho);
-$("#pv-corte-final").addEventListener("click", () => ouvirInteira((pv.musica.corte ?? pv.musica.duracao) - 15));
+$("#pv-corte-final").addEventListener("click", () => ouvirInteira((corteDaTela() ?? pv.musica.duracao) - 15));
 $("#pv-corte-aqui").addEventListener("click", () => {
   if (inteira.currentTime < 10) return toast("Toque a música e pare onde ela deve terminar.");
   inteira.pause();
-  salvarCorte({ fim: inteira.currentTime }, `Corte salvo em ${minSeg(inteira.currentTime)}`);
+  mudarCorte({ fim: inteira.currentTime });
 });
-$("#pv-corte-tirar").addEventListener("click", () => salvarCorte({ fim: null }, "Corte tirado"));
+$("#pv-corte-tirar").addEventListener("click", () => mudarCorte({ fim: null }));
 $("#pv-suspeito-ouvir").addEventListener("click", () => ouvirInteira(pv.musica.final.em - 6));
-$("#pv-suspeito-cortar").addEventListener("click", () => salvarCorte({ fim: pv.musica.final.em }, "Corte salvo"));
-$("#pv-suspeito-ok").addEventListener("click", () => salvarCorte({ ok: true }, "Certo: o final fica como está"));
+$("#pv-suspeito-cortar").addEventListener("click", () => mudarCorte({ fim: pv.musica.final.em }));
+$("#pv-suspeito-ok").addEventListener("click", () => mudarCorte({ ok: true }));
 
 // ---- refrão: ouvir e, no Admin, escolher as linhas
 function mostrarBotoesRefrao() {
@@ -789,20 +849,19 @@ function mostrarBotoesRefrao() {
   const atual = refraoDaTela();
   $("#pv-ouvir-refrao").disabled = !tem || atual.idx == null;
   $("#pv-ouvir-refrao").classList.toggle("escondido", !tem);
-  const semEditar = !!ed || !!pv.textos || !pv.musica || !acesso.admin || !d.linhas.length;
-  $("#pv-editar-refrao").classList.toggle("escondido", semEditar);
-  $("#pv-editar-letra").classList.toggle("escondido", semEditar);
-  $("#pv-letra-editor").classList.toggle("escondido", !pv.textos);
-  $("#pv-ref-editor").classList.toggle("escondido", !ed);
+  const semEditar = !pv.musica || !acesso.admin || !pv.editar || !d.linhas.length;
+  $("#pv-editar-refrao").classList.toggle("escondido", semEditar || pv.modo === "refrao");
+  $("#pv-editar-letra").classList.toggle("escondido", semEditar || pv.modo === "letra");
+  $("#pv-letra-editor").classList.toggle("escondido", pv.modo !== "letra");
+  $("#pv-ref-editor").classList.toggle("escondido", pv.modo !== "refrao");
   $("#pv-ref-auto").classList.toggle("escondido", !d.refrao_manual);
-  const semRefrao = d.refrao_manual && d.refrao_idx == null;
+  const semRefrao = pv.refrao !== undefined ? !!pv.refrao?.sem : d.refrao_manual && d.refrao_idx == null;
   $("#pv-ref-sem").classList.toggle("escondido", semRefrao);
-  $("#pv-editar-refrao").textContent = semRefrao ? "✏ Sem refrão (mudar)" : d.refrao_idx == null ? "✏ Marcar refrão" : "✏ Editar refrão";
-  $("#pv-ref-salvar").disabled = !ed?.lista.length;
+  $("#pv-editar-refrao").textContent = pv.refrao === null ? "✏ Refrão automático ao salvar (mudar)" : semRefrao ? "✏ Sem refrão (mudar)" : d.refrao_idx == null ? "✏ Marcar refrão" : "✏ Editar refrão";
   if (!ed) return;
   const nome = ed.lista.length > 1 || ed.k > 0 ? `refrão ${ed.k + 1}` : "refrão";
   $("#pv-ref-dica").textContent = atual.idx == null ? `Toque na primeira linha do ${nome}.`
-    : ed.falta ? "Agora toque na última linha (ou salve só com esta)."
+    : ed.falta ? "Agora toque na última linha (ou deixe só esta)."
     : `${atual.n} linha${atual.n > 1 ? "s" : ""} no ${nome}. Para mudar, toque na nova primeira linha.`;
   $("#pv-ref-mais").disabled = ed.k >= ed.lista.length;
   $("#pv-ref-lista").innerHTML = ed.lista.length < 2 && ed.k < ed.lista.length ? "" : ed.lista.map((r, q) =>
@@ -824,7 +883,7 @@ function redesenharRefrao() {
 }
 function marcarLinhaRefrao(i) {
   const ed = pv?.edicao;
-  if (!ed) return;
+  if (!ed || pv.modo !== "refrao") return;
   pararTrecho();
   const atual = ed.lista[ed.k];
   if (ed.falta && atual) { // segundo toque: a outra ponta (pode ser para cima ou para baixo)
@@ -846,7 +905,13 @@ $("#pv-letra").addEventListener("keydown", (ev) => {
 $("#pv-editar-refrao").addEventListener("click", () => {
   if (!pv?.dados) return;
   pararTrecho();
-  pv.edicao = { lista: refroesDaTela(), k: 0, falta: false };
+  inteira.pause();
+  pv.modo = "refrao";
+  if (!pv.edicao) {
+    pv.refrao = undefined;
+    pv.edicao = { lista: refroesDaTela(), k: 0, falta: false };
+    pv.edicao.antes = linhasDoRefrao(pv.edicao.lista);
+  }
   redesenharRefrao();
   $("#pv-letra .refrao")?.scrollIntoView({ block: "center", behavior: "smooth" });
 });
@@ -865,13 +930,14 @@ $("#pv-ref-lista").addEventListener("click", (ev) => {
   redesenharRefrao();
   if (ver) $(`#pv-letra p[data-i="${ed.lista[ed.k].idx}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
 });
-$("#pv-ref-cancelar").addEventListener("click", () => { if (!pv) return; pararTrecho(); pv.edicao = null; redesenharRefrao(); });
+$("#pv-ref-cancelar").addEventListener("click", () => { if (!pv) return; pararTrecho(); pv.edicao = pv.modo = null; redesenharRefrao(); });
 // ---- corrigir a letra (Admin): texto, linhas a mais ou a menos; ao salvar, o servidor refaz a sincronia com a voz
 const linhaMudou = (l) => (l.i == null ? !!l.texto.trim() : l.texto.trim() !== pv.dados.linhas[l.i].texto);
 $("#pv-editar-letra").addEventListener("click", () => {
   if (!pv?.dados) return;
   pararTrecho();
-  pv.textos = pv.dados.linhas.map((l, i) => ({ i, t: l.t, texto: l.texto }));
+  pv.modo = "letra";
+  pv.textos ||= pv.dados.linhas.map((l, i) => ({ i, t: l.t, texto: l.texto }));
   redesenharRefrao();
 });
 $("#pv-letra").addEventListener("input", (ev) => {
@@ -881,7 +947,7 @@ $("#pv-letra").addEventListener("input", (ev) => {
   ev.target.classList.toggle("mudou", linhaMudou(l));
 });
 $("#pv-letra").addEventListener("click", (ev) => {
-  if (!pv?.textos) return;
+  if (!pv?.textos || pv.modo !== "letra") return;
   const ouvir = ev.target.closest("[data-ouvir]"), mais = ev.target.closest("[data-mais]");
   if (ouvir) return ouvirInteira(pv.textos[ouvir.dataset.ouvir].t - 0.5);
   if (!mais) return;
@@ -896,49 +962,35 @@ $("#pv-letra").addEventListener("keydown", (ev) => { // Enter: linha seguinte
   if (ev.key === "Enter" && ev.target.dataset.l != null) $(`#pv-letra input[data-l="${Number(ev.target.dataset.l) + 1}"]`)?.focus();
 });
 const letraMudou = () => !!pv?.textos?.some(linhaMudou);
-$("#dlg-previa").addEventListener("cancel", (ev) => { // Esc não joga fora o que foi digitado
-  if (letraMudou()) { ev.preventDefault(); toast("Salve ou cancele a edição da letra primeiro."); }
-});
-$("#pv-letra-cancelar").addEventListener("click", () => { if (!pv) return; inteira.pause(); pv.textos = null; redesenharRefrao(); });
-$("#pv-letra-salvar").addEventListener("click", async () => {
-  if (!pv?.textos) return;
-  if (!letraMudou()) { pv.textos = null; return redesenharRefrao(); }
-  inteira.pause();
-  $("#pv-letra-salvar").disabled = true;
-  toast("Salvando e refazendo a sincronia…", 20000);
-  await salvarNaLetra({ antes: pv.dados.linhas.map((l) => l.texto), linhas: pv.textos }, (r) => {
-    const s = r.sincronia || {};
-    return "Letra salva. " + (s.rodando ? "Ouvindo a voz para refazer a sincronia: leva 1 ou 2 minutos."
-      : s.motivo ? `Os tempos ficaram como estavam: ${s.motivo}.`
-      : s.ajustadas ? `Sincronia refeita: ${s.ajustadas} de ${s.linhas} linhas mudaram de tempo.` : "A sincronia já estava certa.");
-  });
-  $("#pv-letra-salvar").disabled = false;
-});
-
-const salvarRefrao = (refrao, aviso) => salvarNaLetra({ refrao }, aviso);
-async function salvarNaLetra(corpo, aviso) {
-  const meu = pv, id = pv.musica.id;
-  try {
-    const r = await api(`/api/letra/${id}`, { corpo });
-    const d = await api(`/api/previa/${id}`);
-    toast(typeof aviso === "function" ? aviso(r) : aviso, 6000);
-    if (estadoPalco?.id === id && palcoVivo()) usarLetra(await api(`/api/letra/${id}`)); // tocando agora: a luz do refrão já muda
-    if (pv !== meu) return;
-    pararTrecho();
-    pv.dados = d;
-    pv.edicao = null;
-    pv.textos = null;
-    redesenharRefrao();
-  } catch (e) { toast(e.message, 5000); }
+$("#pv-letra-cancelar").addEventListener("click", () => { if (!pv) return; inteira.pause(); pv.textos = pv.modo = null; redesenharRefrao(); });
+async function salvarLetraEditada() {
+  const r = await salvarNaLetra({ antes: pv.dados.linhas.map((l) => l.texto), linhas: pv.textos }), s = r.sincronia || {};
+  if (s.rodando) { // o Catálogo mostra "Letra sincronizando…" até terminar
+    tarefas["letra-" + pv.musica.id] = { tipo: "letra", estado: "rodando", titulo: pv.musica.titulo, musica: pv.musica.id };
+    vigiarTarefas();
+  } else await carregarTudo();
+  return "Letra salva. " + (s.rodando ? "Sincronizando com a voz…"
+    : s.motivo ? `Os tempos ficaram como estavam: ${s.motivo}.`
+    : s.ajustadas ? `Sincronia refeita: ${s.ajustadas} de ${s.linhas} linhas mudaram de tempo.` : "A sincronia já estava certa.");
 }
-$("#pv-ref-salvar").addEventListener("click", () => {
-  const ed = pv?.edicao;
-  if (!ed?.lista.length) return;
-  const [primeiro, ...outros] = ed.lista.map((r) => ({ indice: r.idx, linhas: pv.dados.linhas.slice(r.idx, r.idx + r.n).map((l) => l.texto) }));
-  salvarRefrao({ ...primeiro, outros }, outros.length ? `${outros.length + 1} refrões salvos` : "Refrão salvo");
-});
-$("#pv-ref-sem").addEventListener("click", () => { if (pv?.edicao) salvarRefrao({ sem: true }, "Certo: esta música fica sem refrão"); });
-$("#pv-ref-auto").addEventListener("click", () => { if (pv?.edicao) salvarRefrao(null, "Refrão automático de novo"); });
+function salvarRefrao() {
+  const lista = pv.edicao?.lista;
+  if (!lista) return salvarNaLetra({ refrao: pv.refrao });
+  if (!lista.length) return salvarNaLetra({ refrao: { sem: true } }); // tirou todos
+  const [primeiro, ...outros] = lista.map((r) => ({ indice: r.idx, linhas: pv.dados.linhas.slice(r.idx, r.idx + r.n).map((l) => l.texto) }));
+  return salvarNaLetra({ refrao: { ...primeiro, outros } });
+}
+async function salvarNaLetra(corpo) {
+  const id = pv.musica.id, r = await api(`/api/letra/${id}`, { corpo });
+  if ("refrao" in corpo) { pv.edicao = null; pv.refrao = undefined; } else pv.textos = null; // já está salvo
+  pv.modo = null;
+  pv.dados = await api(`/api/previa/${id}`);
+  if (estadoPalco?.id === id && palcoVivo()) usarLetra(await api(`/api/letra/${id}`)); // tocando agora: a luz do refrão já muda
+  return r;
+}
+const escolherRefrao = (refrao) => { if (!pv?.edicao) return; pararTrecho(); pv.edicao = pv.modo = null; pv.refrao = refrao; redesenharRefrao(); };
+$("#pv-ref-sem").addEventListener("click", () => escolherRefrao({ sem: true }));
+$("#pv-ref-auto").addEventListener("click", () => escolherRefrao(null));
 
 // ---- nome do tom: "Sol maior (G)"; com o tom mudado, o tom novo e quantos meios-tons
 const NOTAS = ["Dó", "Dó♯", "Ré", "Mi♭", "Mi", "Fá", "Fá♯", "Sol", "Lá♭", "Lá", "Si♭", "Si"];
@@ -1169,7 +1221,10 @@ async function passoVigia() {
     for (const [k, t] of Object.entries(tarefas)) {
       const velho = antes[k];
       if (t.estado !== velho?.estado && (t.estado === "ok" || t.estado === "erro")) {
-        if (t.estado === "erro") { toast(`Falhou: ${t.mensagem}`, 6000); if (abrirAoBaixar?.chave === k) { abrirAoBaixar = null; fimPreparo(); } }
+        if (t.tipo === "letra") {
+          toast(`"${t.titulo}": ` + (t.motivo ? `os tempos ficaram como estavam: ${t.motivo}.` : "letra sincronizada."), 6000);
+          if (estadoPalco?.id === t.musica && palcoVivo()) api(`/api/letra/${t.musica}`).then(usarLetra).catch(() => {}); // tocando agora
+        } else if (t.estado === "erro") { toast(`Falhou: ${t.mensagem}`, 6000); if (abrirAoBaixar?.chave === k) { abrirAoBaixar = null; fimPreparo(); } }
         else if (t.tipo === "download") {
           toast(`Pronto: "${t.titulo}" está no catálogo`, 5000);
           if (abrirAoBaixar?.chave === k && t.musica) {
@@ -1234,7 +1289,9 @@ async function passoVigia() {
 // ================================================================ letras
 const VOZES = { "1": 1, v1: 1, m: 1, "2": 2, v2: 2, f: 2, d: 3, j: 3, juntos: 3, todos: 3 };
 const PREFIXO_VOZ = /^\(?\s*(v1|v2|juntos|todos|[12mfdj])\s*[:)]\s+/i;
-function parseLRC(texto, duracao) {
+// ouvidas: "palavras_tempo" da letra (palavras_tempo.py) = [[hora da linha, texto, [[início, fim]… de cada palavra]]…]
+function parseLRC(texto, duracao, ouvidas) {
+  const naVoz = new Map((ouvidas || []).map(([t, x, ps]) => [`${t.toFixed(2)}|${x}`, ps]));
   let offsetTag = 0;
   const brutas = [];
   for (const linha of (texto || "").split(/\r?\n/)) {
@@ -1272,7 +1329,8 @@ function parseLRC(texto, duracao) {
     const estimado = Math.max(2.5, chars * 0.12);
     const fim = prox - b.t <= estimado + 2.5 ? prox : b.t + estimado;
 
-    // palavras: usa tempos <mm:ss.xx> se houver, senão divide pelo tamanho
+    // palavras: usa tempos <mm:ss.xx> se houver, depois a hora em que cada uma foi ouvida na voz (se a linha não mudou),
+    // senão divide pelo tamanho
     let palavras = [];
     if (/<\d+:\d+/.test(b.bruto)) {
       const partes = b.bruto.split(/<(\d+:\d+(?:\.\d+)?)>/);
@@ -1283,14 +1341,15 @@ function parseLRC(texto, duracao) {
       }
       palavras.forEach((p, k) => { p.fim = palavras[k + 1]?.t ?? fim; });
     } else {
-      const ws = textoLimpo.split(" ");
+      const ws = textoLimpo.split(" "), horas = naVoz.get(`${b.t.toFixed(2)}|${textoLimpo}`);
       const total = ws.reduce((s, w) => s + w.length + 1, 0);
       let acum = 0;
       const dur = (fim - b.t) * 0.92;
       palavras = ws.map((w, k) => {
         const ini = b.t + (acum / total) * dur;
         acum += w.length + 1;
-        return { texto: w + (k < ws.length - 1 ? " " : ""), t: ini, fim: b.t + (acum / total) * dur };
+        const h = horas?.length === ws.length ? horas[k] : null;
+        return { texto: w + (k < ws.length - 1 ? " " : ""), t: h ? b.t + h[0] : ini, fim: h ? b.t + h[1] : b.t + (acum / total) * dur };
       });
     }
     linhas.push({ inicio: b.t, fim, texto: textoLimpo, palavras, voz, estrofe });
@@ -1702,7 +1761,7 @@ function aplicarLetra(l) {
   dicaDueto();
   sinc = Number(l.offset || 0);
   duetoMapa = l.dueto || {};
-  linhas = parseLRC(l.sincronizada, tocando.duracao);
+  linhas = parseLRC(l.sincronizada, tocando.duracao, l.palavras_tempo);
   chavesRefrao = new Set((l.refroes_texto || [l.refrao_texto || ""]).map(chaveLinha).filter(Boolean));
   letraSimples = linhas.length ? "" : (l.simples || "");
   idxExibido = -2;
@@ -2918,6 +2977,12 @@ $("#sub-abas").addEventListener("click", (ev) => {
   document.querySelectorAll("#tela-admin .sub-tela").forEach((t) => t.classList.toggle("ativa", t.id === b.dataset.sub));
   if (b.dataset.sub === "adm-salas") carregarSalas();
 });
+if (WEB) { // no site não há Catálogo (editar é no computador; para ver e ouvir, o Buscar): o Admin abre em Palcos
+  $('#sub-abas [data-sub="adm-catalogo"]').remove();
+  $("#adm-catalogo").classList.remove("ativa");
+  $('#sub-abas [data-sub="adm-salas"]').classList.add("ativo");
+  $("#adm-salas").classList.add("ativa");
+}
 
 let cfgLido = {}; // como as configurações estavam ao abrir: "Salvar" só manda o que foi mudado aqui
 function cfgTela() {
