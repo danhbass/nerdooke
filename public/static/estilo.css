@@ -960,7 +960,14 @@ body.modo-palco .qr-canto[data-canto^="sup"] .mascote { order: 1; }
 #painel-site h4 { display: flex; align-items: center; gap: 6px; }
 #site-progresso { height: 100%; border-radius: inherit; background: var(--ok); transition: width .5s; }
 
-/* Salas: Nova sala, palco emprestado e histórico (só no site) */
+/* Admin → Palcos: palco temporário, detalhes e histórico (só no site) */
+.palcos-lista > .item { flex-wrap: wrap; }
+.pal-det { flex: 1 1 100%; padding-top: 10px; border-top: 1px solid var(--borda); overflow-wrap: anywhere; }
+.pal-det dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0 0 10px; }
+.pal-det dt { color: var(--apagado); }
+.pal-det dd { margin: 0; color: var(--texto); }
+.pal-det ol { margin: 4px 0 10px; padding-left: 26px; }
+.pal-det small { color: var(--apagado); }
 .emp-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
 .emp-form .cfg-input { flex: 1 1 220px; }
 .emp-dias { display: flex; gap: 6px; }
@@ -972,6 +979,7 @@ body.modo-palco .qr-canto[data-canto^="sup"] .mascote { order: 1; }
 .hist-palco summary { cursor: pointer; color: var(--texto); }
 .hist-palco small { color: var(--apagado); }
 .palco-emprestado { padding: 10px 20px; background: var(--painel); border-bottom: 1px solid var(--borda); }
+.palco-emprestado.perto-do-fim { background: var(--destaque); color: var(--sobre-destaque); }
 .palco-emprestado.escondido, body.emprestado #aba-admin { display: none; }
 .palco-vencido { position: fixed; inset: 0; z-index: 9999; background: var(--fundo); display: grid; place-content: center; justify-items: center; text-align: center; padding: 20px; }
 .palco-vencido img { width: 240px; }

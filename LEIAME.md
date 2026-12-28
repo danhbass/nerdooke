@@ -47,7 +47,7 @@ Trocar o `SEGREDO` derruba todos de uma vez: o seu login, os QR codes e os palco
 
 - A senha nunca é guardada: só o hash scrypt. O login vale 24 horas e se renova enquanto uma música toca, até 2 dias; depois pede a senha de novo.
 - Cada endereço de internet tem 8 tentativas de login a cada 15 minutos. Trocar a senha derruba os logins abertos.
-- Os convites (QR code) e os links de palco são assinados com o `SEGREDO`, vencem sozinhos e podem ser finalizados em Admin → Salas.
+- Os convites (QR code) e os links de palco são assinados com o `SEGREDO`, vencem sozinhos e podem ser finalizados em Admin → Palcos.
 - As funções só aceitam POST em JSON vindo do próprio site, e nenhuma dependência externa é instalada (sem `node_modules`).
 
 ## Testar no próprio computador

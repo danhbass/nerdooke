@@ -94,8 +94,8 @@ export function conviteValido(texto) {
 
 // ---------------------------------------------------------------- palco para outra pessoa (link assinado)
 // O admin cria; quem recebe abre o palco sem login. O link só vale para aquela sala e vence sozinho
-// (ou antes, se for finalizado em Admin → Salas).
-export const DIAS_PALCO = [1, 3, 7];
+// (ou antes, se for finalizado em Admin → Palcos).
+export const DIAS_PALCO = [0.25, 1, 3, 7]; // 0,25 = 6 horas
 export function tokenPalco(sala, exp, nome) {
   const n = b64(nome);
   return `${sala}.${exp}.${n}.${assinar(`palco|${sala}|${exp}|${n}`)}`;

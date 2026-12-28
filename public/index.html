@@ -20,7 +20,7 @@
   <button data-aba="tela-palco">🎬 Palco <span id="aba-fila-cont" class="bolha escondido" title="Pessoas na fila"></span> <span id="aba-palco-luz" class="luz" title="Janela do palco"></span></button>
   <button data-aba="tela-admin" id="aba-admin">⚙ Admin</button>
 </nav>
-<div id="palco-emprestado" class="palco-emprestado escondido">🎤 <b id="pe-nome"></b> · vale até <span id="pe-ate"></span>. Clique em <b>Abrir palco</b> e leve a janela para a TV.</div>
+<div id="palco-emprestado" class="palco-emprestado escondido">🎤 <b id="pe-nome"></b> · vale até <span id="pe-ate"></span> · <b id="pe-resta"></b><span id="pe-dica">. Clique em <b>Abrir palco</b> e leve a janela para a TV.</span><span id="pe-fim" class="escondido">. Para continuar depois disso, peça um link novo a quem criou o palco.</span></div>
 <div id="mini-player" class="mini-player escondido">
   <span class="mini-texto">🎵 Tocando agora: <b id="mini-titulo"></b></span>
   <button id="mini-voltar" class="btn btn-primario">Voltar ao palco</button>
@@ -177,7 +177,7 @@
   <div id="sub-abas" class="sub-abas">
     <button data-sub="adm-catalogo" class="ativo">🎵 Catálogo</button>
     <button data-sub="adm-config">⚙ Configurações</button>
-    <button data-sub="adm-salas" class="so-web">🎉 Salas</button>
+    <button data-sub="adm-salas" class="so-web">🎬 Palcos</button>
     <button data-sub="adm-grav">⏺ Gravações <span id="cont-grav" class="contador"></span></button>
   </div>
   <div id="adm-catalogo" class="sub-tela ativa">
@@ -400,29 +400,30 @@
   <div id="adm-salas" class="sub-tela">
   <div class="cfg-pagina">
     <section class="cfg-secao">
-      <h4>🎬 Palcos valendo agora</h4>
-      <small class="aviso-fino">Cada vez que você abre o palco, ele ganha um link e um QR code novos, que valem 24 horas. Finalizar faz o link parar em segundos.</small>
-      <ul id="emp-lista" class="lista palcos-lista"></ul>
+      <h4>🎁 Criar palco temporário</h4>
+      <small class="aviso-fino">Cria um link só desse palco, para mandar a uma pessoa. Ela abre o palco sem a sua senha, com fila e QR code próprios. Não vê o Admin nem mexe nas suas configurações. No fim do prazo, o link para sozinho.</small>
+      <form id="emp-form" class="emp-form">
+        <input id="emp-nome" class="cfg-input" maxlength="60" placeholder="Nome da pessoa ou da festa (ex.: Ana)" aria-label="Nome da pessoa ou da festa" required>
+        <span id="emp-dias" class="emp-dias" role="group" aria-label="Validade">
+          <button type="button" class="btn btn-pequeno" data-dias="0.25" aria-pressed="false">6 horas</button>
+          <button type="button" class="btn btn-pequeno btn-primario" data-dias="1" aria-pressed="true">1 dia</button>
+          <button type="button" class="btn btn-pequeno" data-dias="3" aria-pressed="false">3 dias</button>
+          <button type="button" class="btn btn-pequeno" data-dias="7" aria-pressed="false">7 dias</button>
+        </span>
+        <button id="emp-criar" class="btn btn-primario">✨ Criar palco e link</button>
+      </form>
       <div id="emp-res" class="emp-res escondido">
         <small id="emp-link-nome"></small>
         <input id="emp-link" class="cfg-input" readonly aria-label="Link do palco">
         <button type="button" id="emp-copiar" class="btn btn-pequeno">📋 Copiar</button>
         <a id="emp-whats" class="btn btn-pequeno" target="_blank" rel="noopener">💬 Mandar pelo WhatsApp</a>
       </div>
-      <button id="sala-nova" class="btn">⏹ Finalizar todos os meus palcos</button>
     </section>
     <section class="cfg-secao">
-      <h4>🎁 Palco para outra pessoa</h4>
-      <small class="aviso-fino">Quem receber o link abre o palco sem a sua senha, com fila e QR code próprios. Não vê o Admin nem mexe nas suas configurações.</small>
-      <form id="emp-form" class="emp-form">
-        <input id="emp-nome" class="cfg-input" maxlength="60" placeholder="Nome (ex.: Aniversário da Ana)" aria-label="Nome do palco" required>
-        <span id="emp-dias" class="emp-dias" role="group" aria-label="Validade">
-          <button type="button" class="btn btn-pequeno btn-primario" data-dias="1" aria-pressed="true">1 dia</button>
-          <button type="button" class="btn btn-pequeno" data-dias="3" aria-pressed="false">3 dias</button>
-          <button type="button" class="btn btn-pequeno" data-dias="7" aria-pressed="false">7 dias</button>
-        </span>
-        <button id="emp-criar" class="btn btn-primario">✨ Criar link</button>
-      </form>
+      <h4>🎬 Palcos valendo agora <button id="emp-atualizar" class="btn btn-pequeno">⟳ Atualizar</button></h4>
+      <small class="aviso-fino">Cada vez que você abre o palco, ele ganha um link e um QR code novos, que valem 24 horas. Finalizar faz o link parar em segundos.</small>
+      <ul id="emp-lista" class="lista palcos-lista"></ul>
+      <button id="sala-nova" class="btn">⏹ Finalizar todos os meus palcos</button>
     </section>
     <section class="cfg-secao">
       <h4>📊 Histórico por palco <button id="hist-atualizar" class="btn btn-pequeno">⟳ Atualizar</button> <button id="hist-limpar" class="btn btn-pequeno escondido">🗑 Limpar tudo</button></h4>

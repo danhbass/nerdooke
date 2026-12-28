@@ -2938,8 +2938,19 @@ function mostrarEmprestado(p) {
   $("#palco-emprestado").classList.remove("escondido");
   $("#pe-nome").textContent = p.nome;
   $("#pe-ate").textContent = quandoFoi(p.exp);
+  empFim = Date.now() + p.resta; // o servidor diz quanto falta: o relógio deste computador pode estar errado
+  mostrarResta();
 }
-if (PALCO) repetir(verAcesso, 60000);
+let empFim = 0;
+function mostrarResta() { // na meia hora final, a faixa fica em destaque (só no controle: a TV fica livre para a letra)
+  if (!empFim) return;
+  const falta = empFim - Date.now(), perto = falta <= 30 * 60e3;
+  $("#pe-resta").textContent = falta <= 0 ? "o prazo acabou" : falta < 60e3 ? "falta menos de 1 min" : `tempo restante: ${duracaoDe(Math.floor(falta / 60e3) * 60e3)}`;
+  $("#palco-emprestado").classList.toggle("perto-do-fim", perto);
+  $("#pe-dica").classList.toggle("escondido", perto);
+  $("#pe-fim").classList.toggle("escondido", !perto);
+}
+if (PALCO) { repetir(verAcesso, 60000); if (!MODO_PALCO) repetir(mostrarResta, 10000); }
 async function verAcesso() {
   try { acesso = await api("/api/admin/eu"); } catch { if (PALCO) return acesso; /* servidor fora: fica como estava */ }
   if (WEB && PALCO) mostrarEmprestado(acesso.palco);
@@ -2991,9 +3002,45 @@ $("#cfg-senha-apagar").addEventListener("click", async () => {
   catch (e) { toast(e.message); }
 });
 
-// ---------------------------------------------------------------- Admin → Salas (só no site)
+// ---------------------------------------------------------------- Admin → Palcos (só no site)
 const quandoFoi = (ms) => (ms ? new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—");
+const duracaoDe = (ms) => { const m = Math.max(0, Math.round(ms / 60e3)), d = Math.floor(m / 1440), h = Math.floor(m / 60) % 24;
+  return d ? `${d} d${h ? ` ${h} h` : ""}` : h ? `${h} h${m % 60 ? ` ${m % 60} min` : ""}` : `${m} min`; };
 let empDias = 1, empLista = [];
+const empAbertos = new Set(); // palcos com os detalhes à mostra
+// os detalhes de um palco, valendo ou do histórico (não há nome de quem cantou no histórico: só a fila de agora tem nomes)
+function detalhesPalco({ palco: p, tocadas, fila, agora }) {
+  const vezes = new Map();
+  for (const x of tocadas) vezes.set(x.t, (vezes.get(x.t) || 0) + 1);
+  const mais = [...vezes].sort((a, b) => b[1] - a[1])[0], meu = p.tipo === "admin", tom = (n) => (n ? ` · tom ${n > 0 ? "+" : "−"}${Math.abs(n)}` : "");
+  const nomeDe = (x) => esc([x.titulo, x.artista].filter(Boolean).join(" · "));
+  const linhas = [
+    ["Tipo", meu ? "Seu palco" : "Temporário, para outra pessoa"],
+    ["Situação", p.vencido ? (p.fim ? "Finalizado por você" : "Encerrado") : p.aoVivo ? "🟢 Ligado agora" : p.aberto ? "Desligado (o link ainda vale)" : "Ainda não foi aberto"],
+    ["Criado em", quandoFoi(p.criado)],
+    p.vencido ? [p.fim ? "Finalizado em" : "Encerrou em", quandoFoi(p.fim || p.exp)] : ["Vale até", `${quandoFoi(p.exp)} (faltam ${duracaoDe(p.exp - Date.now())})`],
+    p.fim && p.ate > p.fim && ["Valeria até", quandoFoi(p.ate)],
+    ["Aberto pela 1ª vez", p.aberto ? quandoFoi(p.aberto) : "Nunca"],
+    p.aberto && ["Último sinal", `${quandoFoi(p.visto)}${p.visto - p.aberto > 6e4 ? ` (${duracaoDe(p.visto - p.aberto)} depois de aberto)` : ""}`],
+    ["Músicas tocadas", `${p.musicas}${vezes.size && vezes.size < tocadas.length ? ` (${vezes.size} diferentes)` : ""}`],
+    mais?.[1] > 1 && ["Mais tocada", `${esc(mais[0])} (${mais[1]} vezes)`],
+    fila && ["Tocando agora", agora ? `${nomeDe(agora)}${agora.cantor ? ` · 🎤 ${esc(agora.cantor)}` : ""}${agora.duracao ? ` · ${mmss(agora.tempo || 0)} de ${mmss(agora.duracao)}` : ""}${tom(agora.tom)}${agora.rodando === false ? " · pausada" : ""}` : "Nada"],
+  ].filter(Boolean);
+  return `<dl>${linhas.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`
+    + (fila ? `<b>Na fila (${fila.length})</b>${meu ? " <small>a mesma em todos os seus palcos</small>" : ""}${fila.length ? `<ol>${fila.map((x) => `<li>${esc(x.nome)}: ${nomeDe(x)}<small>${tom(x.tom)} · pedida ${quandoFoi(x.pedido * 1000)}</small></li>`).join("")}</ol>` : "<p><small>Ninguém na fila.</small></p>"}` : "")
+    + `<b>O que tocou</b> <small>da última para a primeira</small>${tocadas.length ? `<ol>${tocadas.map((x) => `<li>${esc(x.t)} <small>${quandoFoi(x.q)}</small></li>`).join("")}</ol>` : "<p><small>Nenhuma música ainda.</small></p>"}`;
+}
+async function carregarDetalhes(sala, caixa) {
+  try { caixa.innerHTML = detalhesPalco(await api(`/api/palcos/detalhes?sala=${encodeURIComponent(sala)}`)); return true; }
+  catch (e) { caixa.textContent = e.message; return false; }
+}
+function mostrarDetalhes(li) {
+  const sala = li.dataset.sala, aberto = empAbertos.has(sala), caixa = li.querySelector(".pal-det"), b = li.querySelector("[data-det]");
+  caixa.classList.toggle("escondido", !aberto);
+  b.setAttribute("aria-expanded", aberto);
+  b.textContent = aberto ? "▴ Detalhes" : "▾ Detalhes";
+  if (aberto) carregarDetalhes(sala, caixa);
+}
 async function carregarSalas() {
   if (!WEB || !acesso.admin) return;
   const hist = api("/api/estatisticas").then(mostrarHistorico).catch((e) => { $("#hist-corpo").textContent = e.message; });
@@ -3001,10 +3048,11 @@ async function carregarSalas() {
   await hist;
 }
 function desenharPalcos() {
-  $("#emp-lista").innerHTML = empLista.map((p) => `<li class="item"><div class="info"><div class="titulo">${p.meu ? "🎬 Seu palco" : "🎁 " + esc(p.nome)}</div>
-    <div class="artista">${p.meu ? "aberto" : "emprestado"} em ${quandoFoi(p.criado)} · vale até ${quandoFoi(p.exp)}${p.atual ? " · <b>o mais novo</b>" : ""}</div></div>
-    <div class="acoes-item"><button class="btn btn-pequeno" data-ver="${p.sala}">🔗 Link</button><button class="btn btn-pequeno" data-fim="${p.sala}">⏹ Finalizar</button></div></li>`).join("")
+  $("#emp-lista").innerHTML = empLista.map((p) => `<li class="item" data-sala="${p.sala}"><div class="info"><div class="titulo">${p.meu ? "🎬 Seu palco" : "🎁 " + esc(p.nome)}</div>
+    <div class="artista">${p.meu ? "aberto" : "temporário, criado"} em ${quandoFoi(p.criado)} · vale até ${quandoFoi(p.exp)}${p.atual ? " · <b>o mais novo</b>" : ""}</div></div>
+    <div class="acoes-item"><button class="btn btn-pequeno" data-det="${p.sala}" aria-expanded="false">▾ Detalhes</button><button class="btn btn-pequeno" data-ver="${p.sala}">🔗 Link</button><button class="btn btn-pequeno" data-fim="${p.sala}">⏹ Finalizar</button></div><div class="pal-det escondido">Carregando…</div></li>`).join("")
     || `<li class="aviso-fino">Nenhum palco valendo agora. Ao abrir o palco, ele aparece aqui.</li>`;
+  for (const li of document.querySelectorAll("#emp-lista [data-sala]")) if (empAbertos.has(li.dataset.sala)) mostrarDetalhes(li);
 }
 function mostrarLinkPalco(p) {
   const link = p.meu ? `${location.origin}/celular#${p.convite}` : `${location.origin}/#p=${p.token}`;
@@ -3013,6 +3061,7 @@ function mostrarLinkPalco(p) {
   $("#emp-whats").href = "https://wa.me/?text=" + encodeURIComponent(p.meu ? `🎤 Escolha sua música no nerdookê:\n${link}`
     : `🎤 Seu palco do nerdookê "${p.nome}" está pronto! Vale até ${quandoFoi(p.exp)}.\n\nAbra este link no Chrome do computador ligado na TV:\n${link}`);
   $("#emp-res").classList.remove("escondido");
+  $("#emp-res").scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 $("#emp-dias").addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-dias]");
@@ -3034,8 +3083,9 @@ $("#emp-copiar").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText($("#emp-link").value); toast("Link copiado"); } catch { $("#emp-link").select(); }
 });
 $("#emp-lista").addEventListener("click", async (ev) => {
-  const b = ev.target.closest("button"), p = empLista.find((x) => x.sala === (b?.dataset.ver || b?.dataset.fim));
+  const b = ev.target.closest("button"), p = empLista.find((x) => x.sala === (b?.dataset.ver || b?.dataset.fim || b?.dataset.det));
   if (!p) return;
+  if (b.dataset.det) { if (!empAbertos.delete(p.sala)) empAbertos.add(p.sala); return mostrarDetalhes(b.closest("li")); }
   if (b.dataset.ver) return mostrarLinkPalco(p);
   const ultimo = p.meu && empLista.filter((x) => x.meu).length === 1;
   if (!confirm(`Finalizar ${p.meu ? "o seu palco" : `o palco "${p.nome}"`}? O link e o QR code dele param de funcionar${!p.meu || ultimo ? " e a fila é apagada" : ""}. Uma música que já esteja tocando vai até o fim.`)) return;
@@ -3047,23 +3097,20 @@ async function finalizar(corpo, msg) {
 }
 $("#sala-nova").addEventListener("click", () => {
   if (!empLista.some((p) => p.meu)) return toast("Você não tem palco aberto.");
-  if (confirm("Finalizar todos os seus palcos? Os QR codes param de funcionar e a fila é apagada. Os emprestados continuam.")) finalizar({ todos: true }, "Seus palcos foram finalizados");
+  if (confirm("Finalizar todos os seus palcos? Os QR codes param de funcionar e a fila é apagada. Os temporários continuam.")) finalizar({ todos: true }, "Seus palcos foram finalizados");
 });
 function mostrarHistorico(d) {
-  const situacao = (p) => (p.aoVivo ? "🟢 ligado agora" : p.vencido ? "encerrado" : !p.aberto ? "ainda não aberto" : `visto ${quandoFoi(p.visto)}`);
+  const situacao = (p) => (p.vencido ? (p.fim ? "finalizado" : "encerrado") : p.aoVivo ? "🟢 ligado agora" : !p.aberto ? "ainda não aberto" : `visto ${quandoFoi(p.visto)}`);
   $("#hist-corpo").innerHTML = d.palcos.map((p) => `<details class="hist-palco" data-sala="${esc(p.sala)}"><summary><b>${esc(p.tipo === "admin" ? "Seu palco" : p.nome || "(sem nome)")}</b>
     <small>criado ${quandoFoi(p.criado)} · ${situacao(p)} · ${p.musicas} música${p.musicas === 1 ? "" : "s"}</small></summary>
-    <p class="hist-acoes">${p.vencido ? "" : `<button class="btn btn-pequeno" data-fim="${esc(p.sala)}">⏹ Finalizar este palco</button>`}<button class="btn btn-pequeno" data-apagar="${esc(p.sala)}">🗑 Excluir do histórico</button></p><ol><li>Carregando…</li></ol></details>`).join("") || "Nenhum palco ainda.";
+    <p class="hist-acoes">${p.vencido ? "" : `<button class="btn btn-pequeno" data-fim="${esc(p.sala)}">⏹ Finalizar este palco</button>`}<button class="btn btn-pequeno" data-apagar="${esc(p.sala)}">🗑 Excluir do histórico</button></p><div class="pal-det">Carregando…</div></details>`).join("") || "Nenhum palco ainda.";
   $("#hist-limpar").classList.toggle("escondido", !d.palcos.length);
 }
-$("#hist-corpo").addEventListener("toggle", async (ev) => { // abriu um palco: busca o que ele tocou
+$("#hist-corpo").addEventListener("toggle", async (ev) => { // abriu um palco: busca os detalhes
   const det = ev.target;
   if (!det.open || det.dataset.lido) return;
   det.dataset.lido = "1";
-  try {
-    const { tocadas } = await api(`/api/estatisticas?sala=${encodeURIComponent(det.dataset.sala)}`);
-    det.querySelector("ol").innerHTML = tocadas.map((x) => `<li>${esc(x.t)} <small>${quandoFoi(x.q)}</small></li>`).join("") || "<li>Nenhuma música ainda.</li>";
-  } catch (e) { det.dataset.lido = ""; det.querySelector("ol").textContent = e.message; }
+  if (!await carregarDetalhes(det.dataset.sala, det.querySelector(".pal-det"))) det.dataset.lido = "";
 }, true);
 $("#hist-corpo").addEventListener("click", async (ev) => {
   const b = ev.target.closest("button");
@@ -3077,7 +3124,7 @@ async function apagarHist(corpo, msg) {
 $("#hist-limpar").addEventListener("click", () => {
   if (confirm("Limpar o histórico de todos os palcos? Não dá para desfazer. Os palcos abertos continuam funcionando, e a lista Mais cantadas não muda.")) apagarHist({ todos: true }, "Histórico limpo");
 });
-$("#hist-atualizar").addEventListener("click", carregarSalas);
+for (const id of ["#hist-atualizar", "#emp-atualizar"]) $(id).addEventListener("click", carregarSalas);
 
 async function carregarAdmin() {
   if (!(await verAcesso()).admin) return;

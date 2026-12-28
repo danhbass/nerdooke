@@ -10,7 +10,7 @@ import crypto from "node:crypto";
 import zlib from "node:zlib";
 import { DIAS_PALCO, Erro, convite, conviteValido, cookieSessao, corpo, criarSessao, ehAdmin, json, lerCookie, linkPalco, novaSala, palcoValido, postSeguro, rota, sessao, tokenPalco } from "./_comum.js";
 import { arquivo, dados, faixa, lerJSON, marca, pedaco, temDrive, texto, venceEm } from "./_drive.js";
-import { apagarHistorico, palcoVivo, redis, registrarMusica, registrarPalco, temRegistro } from "./_registro.js";
+import { apagarHistorico, detalhes, palcoVivo, redis, registrarMusica, registrarPalco, temRegistro } from "./_registro.js";
 import { buscarApi, buscarGratis } from "./_busca.js";
 import SUGESTOES from "./_sugestoes.js";
 
@@ -277,6 +277,17 @@ async function get(req, res, r, q, cx) {
     const { por, atual } = await lerSalas();
     return json(res, 200, [...por.values()].map((p) => (p.meu ? { ...p, atual: p === atual, convite: conviteDaSala(p) } : { ...p, token: tokenPalco(p.sala, p.exp, p.nome) })));
   }
+  if (r === "palcos/detalhes" && cx.dono) { // um palco valendo ou do histórico; a fila e o que toca, só enquanto vale
+    const sala = q.get("sala");
+    if (!ehSala(sala)) throw new Erro(400, "palco inválido");
+    const [d, p] = await Promise.all([detalhes(sala), acharSala(sala)]);
+    if (!p) return json(res, 200, { ...d, fila: null, agora: null });
+    const k = p.meu ? (n) => `nd:${n}` : (n) => chaveDe(sala, n);
+    const [vals, a] = await redis([["HVALS", k("fila")], ["GET", k("agora")]]), agora = ler(a, {});
+    return json(res, 200, { ...d, fila: emOrdem(vals).map(({ nome, titulo, artista, tom, pedido }) => ({ nome, titulo, artista, tom, pedido })),
+      agora: d.palco.aoVivo && vivo(agora) && ["palco", "youtube"].includes(agora.tela) // os palcos do admin dividem o "agora": só o que está ligado o mostra
+        ? { titulo: agora.titulo, artista: agora.artista, cantor: agora.cantor, tempo: agora.tempo, duracao: agora.duracao, rodando: agora.rodando, tom: agora.tom } : null });
+  }
   if (r === "config") return json(res, 200, { ...(await lerConfig(cx)), youtube_api_key: "", permitir_download_youtube: false, senha_admin: true });
   if (r === "fundos" || r === "gravacoes") return json(res, 200, []);
   if (r === "tarefas") return json(res, 200, {});
@@ -361,7 +372,7 @@ async function post(req, res, r, cx) {
     const x = nova && doCatalogo && await musica(a.musica).catch(() => null); // o nome vem do catálogo, não de quem pede
     if (x) cmds.push(["HINCRBY", "nd:vezes", x.id, "1"], ["HSET", "nd:cantadas", x.id, JSON.stringify({ titulo: x.titulo, artista: x.artista, ultima: a.visto })]);
     a.contada = cantou ? a.chave : null;
-    // histórico do Admin → Salas: o palco dá sinal uma vez por minuto, e cada música entra com o título, sem o nome de quem cantou
+    // histórico do Admin → Palcos: o palco dá sinal uma vez por minuto, e cada música entra com o título, sem o nome de quem cantou
     const sinal = a.visto - (antes.registrado || 0) >= 60;
     a.registrado = sinal ? a.visto : antes.registrado;
     const hist = cx.sala; // sem sala (palco finalizado com uma música ainda tocando), não há histórico
@@ -408,19 +419,19 @@ async function post(req, res, r, cx) {
     const { por } = await lerSalas(), meus = [...por.values()].filter((x) => x.meu);
     const fim = d.todos === true ? meus : [por.get(String(d.sala || ""))].filter(Boolean);
     if (!fim.length && ehSala(d.sala)) { // está só no histórico (é do antigo compacto, que já não abre): fica como encerrado
-      await registrarPalco(d.sala, { nome: "", tipo: "admin", exp: Date.now() - 1 }); // nome e tipo guardados antes não mudam
+      await registrarPalco(d.sala, { nome: "", tipo: "admin", exp: Date.now() - 1, fim: Date.now() }); // nome e tipo guardados antes não mudam
       return json(res, 200, { ok: true });
     }
     if (!fim.length) throw new Erro(404, "Este palco já venceu ou foi finalizado.");
     const zera = meus.length && meus.every((x) => fim.includes(x)); // acabou o último do admin: a fila dele também
     await redis([...fim.flatMap((p) => [["HDEL", "nd:palcos", p.sala], ...(p.meu ? [] : POR_SALA.map((n) => ["DEL", chaveDe(p.sala, n)]))]),
       ...(zera ? [["DEL", "nd:fila"], ["DEL", "nd:vez"]] : [])]);
-    await Promise.all(fim.map((p) => registrarPalco(p.sala, { nome: p.nome, tipo: p.meu ? "admin" : "emprestado", exp: Date.now() - 1 })));
+    await Promise.all(fim.map((p) => registrarPalco(p.sala, { nome: p.nome, tipo: p.meu ? "admin" : "emprestado", exp: Date.now() - 1, fim: Date.now() })));
     salasLidas = null;
     return json(res, 200, { ok: true });
   }
   if (cx.dono && r === "historico/apagar") {
-    if (d.todos !== true && !ehSala(d.sala)) throw new Erro(400, "sala inválida");
+    if (d.todos !== true && !ehSala(d.sala)) throw new Erro(400, "palco inválido");
     await apagarHistorico(d.todos === true ? null : d.sala);
     return json(res, 200, { ok: true });
   }
@@ -442,7 +453,7 @@ export default rota(async (req, res) => {
   const r = (u.searchParams.get("rota") || u.pathname.replace(/^\/(api|static)\//, "")).replace(/^\/+|\/+$/g, "");
   if (r === "admin/eu") {
     const c = temRegistro() ? await quemPede(req, r).catch((e) => { if (e.status === 401) return null; throw e; }) : null;
-    return json(res, 200, { local: false, admin: req.headers["x-palco"] ? false : ehAdmin(req), senha: true, web: true, palco: c?.emprestado && c.opera ? { nome: c.nome, exp: c.exp } : null });
+    return json(res, 200, { local: false, admin: req.headers["x-palco"] ? false : ehAdmin(req), senha: true, web: true, palco: c?.emprestado && c.opera ? { nome: c.nome, exp: c.exp, resta: c.exp - Date.now() } : null });
   }
   if (r === "saude") { // aberto a todos: só diz se as ligações funcionam (para conferir depois de trocar uma chave)
     const ok = (p) => p.then(Boolean, (e) => { console.error("saude:", e.message); return false; });
