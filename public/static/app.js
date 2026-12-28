@@ -94,11 +94,35 @@ function atualizarMini() {
 // ================================================================ estado
 let catalogo = [];
 let status = {};
+// No palco: letra e voz-guia que o cantor da vez mudou pelo celular (doCantor) valem só nesta música. doAdmin guarda os valores
+// da aba Palco, que são os que ficam salvos, os que o painel mostra e os que voltam para o próximo cantor.
+let doCantor = null, doAdmin = null;
+const AJUSTES = ["tamanho_letra", "voz_guia", "volume_guia"];
+const ajustesDe = (x) => ({ tamanho_letra: x.tamanho_letra || 100, voz_guia: !!x.voz_guia, volume_guia: x.volume_guia ?? 35 });
+function ajusteDoCantor(muda) {
+  doAdmin ??= ajustesDe(status);
+  doCantor = { ...doCantor, ...muda };
+  Object.assign(status, muda);
+}
+function ajusteDoAdmin(muda) { // mudou na aba Palco no meio da vez: vale já, e é para onde volta depois
+  Object.assign(status, muda);
+  if (!doAdmin) return;
+  Object.assign(doAdmin, muda);
+  for (const k of AJUSTES) if (k in muda) delete doCantor[k];
+}
+function voltarAoAdmin() {
+  if (!doAdmin) return;
+  Object.assign(status, doAdmin);
+  doCantor = doAdmin = null;
+  aplicarTamanhoLetra(status.tamanho_letra);
+  mostrarGuia();
+}
 let tarefas = {};
 let tagsAdmin = []; // Admin → Tags: [{nome, musicas, sugestoes}]
 
 async function carregarTudo() {
   [catalogo, status] = await Promise.all([api("/api/catalogo"), api("/api/status")]);
+  if (doCantor) { doAdmin = ajustesDe(status); Object.assign(status, doCantor); } // releu no meio da vez: o ajuste do cantor continua
   renderStatus();
   aplicarTamanhoLetra(status.tamanho_letra);
   aplicarTema(status.tema);
@@ -1451,20 +1475,22 @@ async function trocarAudio() {
 }
 let guiaTimer = null;
 function aplicarGuia(on, vol, salvar = true) {
-  status.voz_guia = !!on;
-  if (vol != null) status.volume_guia = vol;
-  if (salvar) api("/api/config", { corpo: { voz_guia: status.voz_guia, volume_guia: status.volume_guia ?? 35 } }).catch(() => {});
+  ajusteDoAdmin({ voz_guia: !!on, ...(vol != null ? { volume_guia: vol } : {}) });
+  if (salvar) { const a = doAdmin || status; api("/api/config", { corpo: { voz_guia: a.voz_guia, volume_guia: a.volume_guia ?? 35 } }).catch(() => {}); }
   mostrarGuia();
+  remontarGuia();
+}
+function remontarGuia() {
   if (!MODO_PALCO || !tocando || !guiaPossivel() || !shifter) return;
   clearTimeout(guiaTimer); // espera parar de mexer no volume para remontar o áudio
   guiaTimer = setTimeout(() => { if (tocando && shifter) trocarAudio(); }, 250);
 }
-function alternarGuia() {
+function alternarGuia(cantor = false) {
   if (tocando && !tocando.instr_separado) {
     return toast(tocando.instrumental ? "Esta versão já veio sem voz: não há voz original para a guia"
       : "A voz-guia fica disponível quando terminar de tirar a voz desta música", 3500);
   }
-  aplicarGuia(!status.voz_guia);
+  if (cantor === true) { ajusteDoCantor({ voz_guia: !status.voz_guia }); remontarGuia(); } else aplicarGuia(!status.voz_guia);
   toast(status.voz_guia ? `Voz-guia ligada (${status.volume_guia ?? 35}%)` : "Voz-guia desligada", 1500);
 }
 function mostrarGuia() {
@@ -1665,6 +1691,7 @@ function fecharPalco() {
   cacheAudio = { id: null, instr: null, voz: null };
   tocando = null;
   cantorAtual = "";
+  voltarAoAdmin();
   mostrarTela(abaAtual); // a janela do palco continua em tela cheia entre uma música e outra
   carregarTudo().catch(() => {});
   setTimeout(verificarFila, 300);
@@ -2622,10 +2649,10 @@ function executarComando(a, valor) {
   if (!tocando) return;
   const acoes = {
     "tom+": () => mudarTom(1, false), "tom-": () => mudarTom(-1, false),
-    guia: () => alternarGuia(),
-    "guia-vol": () => { aplicarGuia(true, valor ?? 35); toast(`Voz-guia: ${valor ?? 35}%`, 1500); },
-    "letra+": () => { mudarLetraPalco((status.tamanho_letra || 100) + 10); toast(`Letra: ${status.tamanho_letra}%`, 1200); },
-    "letra-": () => { mudarLetraPalco((status.tamanho_letra || 100) - 10); toast(`Letra: ${status.tamanho_letra}%`, 1200); },
+    guia: () => alternarGuia(true),
+    "guia-vol": () => { ajusteDoCantor({ voz_guia: true, volume_guia: valor ?? 35 }); remontarGuia(); toast(`Voz-guia: ${valor ?? 35}%`, 1500); },
+    "letra+": () => { letraDoCantor(10); toast(`Letra: ${status.tamanho_letra}%`, 1200); },
+    "letra-": () => { letraDoCantor(-10); toast(`Letra: ${status.tamanho_letra}%`, 1200); },
   };
   acoes[a]?.();
 }
@@ -2732,9 +2759,13 @@ function aplicarTamanhoLetra(pct) {
 }
 // Tamanho da letra pelo painel do Palco: muda na janela do palco na hora e fica salvo.
 let salvarLetraTimer = null;
+function letraDoCantor(d) {
+  ajusteDoCantor({ tamanho_letra: Math.max(60, Math.min(200, (status.tamanho_letra || 100) + d)) });
+  aplicarTamanhoLetra(status.tamanho_letra);
+}
 function mudarLetraPalco(pct) {
   pct = Math.max(60, Math.min(200, pct));
-  status.tamanho_letra = pct;
+  ajusteDoAdmin({ tamanho_letra: pct });
   aplicarTamanhoLetra(pct);
   canal?.postMessage({ tipo: "tamanho-letra", v: pct });
   clearTimeout(salvarLetraTimer);
@@ -3414,7 +3445,7 @@ if (!MODO_PALCO) {
     if (d.guia && (d.guia.on !== !!status.voz_guia || d.guia.vol !== status.volume_guia)) {
       status.voz_guia = d.guia.on; status.volume_guia = d.guia.vol; mostrarGuia();
     }
-    // o celular do cantor também muda o tamanho da letra: o painel acompanha
+    // o painel mostra o valor do Admin; o que o cantor mudou pelo celular vale só na vez dele
     if (d.tamanho_letra && d.tamanho_letra !== status.tamanho_letra) {
       status.tamanho_letra = d.tamanho_letra;
     }
@@ -3663,8 +3694,8 @@ if (!MODO_PALCO) {
       placar: tocando && notaLigada && melodia && notaPermitida() ? notaFinal() ?? "—" : null,
       proximo: proximoItem ? { nome: proximoItem.nome, musica: $("#proximo-musica").textContent, cont: $("#proximo-contagem").textContent } : null,
       yt: ytAtual?.id, ytInicio: ytAtual?.inicio, ytTom, tela_cheia: !!document.fullscreenElement, ctrl, opcoes: estadoOpcoes(),
-      somPreso: somPreso(), guia: { on: !!status.voz_guia, vol: status.volume_guia ?? 35 },
-      tamanho_letra: status.tamanho_letra || 100, atraso_som: status.atraso_som || 0 });
+      somPreso: somPreso(), guia: { on: !!(doAdmin || status).voz_guia, vol: (doAdmin || status).volume_guia ?? 35 },
+      tamanho_letra: (doAdmin || status).tamanho_letra || 100, atraso_som: status.atraso_som || 0 });
   }
   function estadoOpcoes() {
     if (!tocando) return null;
@@ -3707,7 +3738,7 @@ if (!MODO_PALCO) {
         if (!notaPermitida() && mic && !monitorLigado && !gravacao) fecharMic();
       });
     }
-    if (d.tipo === "tamanho-letra") { status.tamanho_letra = d.v; return aplicarTamanhoLetra(d.v); }
+    if (d.tipo === "tamanho-letra") { ajusteDoAdmin({ tamanho_letra: d.v }); return aplicarTamanhoLetra(d.v); }
     if (d.tipo === "atraso-som") { status.atraso_som = d.v; return; }
     if (d.tipo === "guia") return aplicarGuia(d.on, d.vol, false);
     if (d.tipo === "vigiar") { vigiarTarefas(); return; }
