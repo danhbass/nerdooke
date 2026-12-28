@@ -406,6 +406,8 @@ body:has(#resultado:not(.escondido)) .qr-canto .mascote { visibility: hidden; }
 .adm-login h3 { margin: 0 0 8px; }
 .adm-login form, .cfg-senha-form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .adm-login .cfg-input, .cfg-senha-form .cfg-input { flex: 1 1 180px; min-width: 0; }
+#adm-sair { margin-left: auto; }
+.web #adm-sessao { background: none; padding: 0; } /* no site só há o botão Sair */
 .adm-sessao { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin: 0 0 10px; padding: 8px 12px; background: var(--linha); border-radius: 12px; font-size: 14px; }
 body.sem-admin #tela-admin > :not(#adm-login) { display: none !important; }
 body.admin-celular #cfg-senha-secao { display: none; }

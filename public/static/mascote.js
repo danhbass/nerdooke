@@ -50,7 +50,7 @@ export const VISUAIS = {
     frente: [[-2, -8, 0.8, "#ff5ac8"], [72, -20, 1.1, "#fff"], [146, -10, 0.9, "#5ad1ff"], [152, 60, 0.6, "#ffe08a"], [-6, 70, 0.6, "#c58bff"]].map(([x, y, e, c], i) => `<g class="v-pisca" style="animation-delay:-${i * 0.3}s">${estrela(x, y, e, c)}</g>`).join(""), olhos: "estrela", jeito: "pula" },
   infantil: { nome: "Infantil", desc: "boné de hélice colorido",
     frente: p("M22 6C22-34 48-34 48-34L50 2Z", "#ff5d73") + p("M47-1C40-38 72-42 72-42V-3Z", "#ffd23f") + p("M72-3V-42S105-38 98-1Z", "#3aa0ff") + p("M95 2 97-34S123-34 123 6Z", "#25b36a") + p("M22 6C22-42 123-42 123 6Q72-10 22 6Z", "none") + traco("M72-40V-46", "#888", 4) + `<g class="v-helice"><ellipse cx="56" cy="-48" rx="16" ry="4.5" fill="#ff8a00"/><ellipse cx="88" cy="-48" rx="16" ry="4.5" fill="#ff8a00"/>${bola(72, -48, 4.5, "#fff")}</g>`, jeito: "pula" },
-  espanhol: { nome: "Em espanhol", desc: "sombreiro", 
+  espanhol: { nome: "Internacional", desc: "sombreiro", 
     frente: p("M42-4C46-48 60-54 72-54 85-54 99-48 103-4Z", "#e9b44c") + traco("M45-18Q72-8 100-18", "#d7263d", 6) + p("M-18-12C-6 8 40 2 72 2 105 2 151 8 163-12 166 14 118 20 72 20 27 20-21 14-18-12Z", "#e9b44c", 'stroke="#a8741f" stroke-width="2"') + traco("M-10 1C10 14 134 14 155 1", "#25935a", 3.5, 'stroke-dasharray="7 6"'), jeito: "danca" },
 };
 const POR_ESTILO = {};

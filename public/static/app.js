@@ -3966,10 +3966,6 @@ if (!MODO_PALCO && !WEB) repetir(verEnvio, 2000);
 
 // ================================================================ início
 if (WEB && !MODO_PALCO && location.hash !== "#admin") mostrarTela("tela-palco"); // no site, entra direto no controle do palco
-if (WEB && !MODO_PALCO && sessionStorage.getItem("palcoBloqueado")) {
-  sessionStorage.removeItem("palcoBloqueado");
-  toast("O navegador bloqueou a janela do palco. Clique em 🖥 Abrir palco. Para ela abrir sozinha ao entrar, permita pop-ups deste site.", 12000);
-}
 verAcesso().then(() => { if (!MODO_PALCO && location.hash === "#admin") mostrarTela("tela-admin"); });
 carregarSugestoes();
 carregarTudo().catch((e) => toast("Servidor fora do ar? " + e.message, 8000));
