@@ -18,7 +18,7 @@
   <span class="marca"><img src="/static/marca/logo-sem-fundo.svg" alt="nerdookê"></span>
   <button data-aba="tela-buscar" class="ativo">🔎 Buscar</button>
   <button data-aba="tela-palco">🎬 Palco <span id="aba-fila-cont" class="bolha escondido" title="Pessoas na fila"></span> <span id="aba-palco-luz" class="luz" title="Janela do palco"></span></button>
-  <button data-aba="tela-admin" id="aba-admin">⚙ Admin</button>
+  <button data-aba="tela-admin" id="aba-admin">⚙ Admin <span id="aba-site-cont" class="bolha escondido"></span></button>
 </nav>
 <div id="palco-emprestado" class="palco-emprestado escondido">🎤 <b id="pe-nome"></b> · vale até <span id="pe-ate"></span> · <b id="pe-resta"></b><span id="pe-dica">. Clique em <b>Abrir palco</b> e leve a janela para a TV.</span><span id="pe-fim" class="escondido">. Para continuar depois disso, peça mais prazo a quem criou o palco: o link continua o mesmo.</span></div>
 <div id="mini-player" class="mini-player escondido">
@@ -72,11 +72,11 @@
     <button class="btn btn-primario" data-rc="proximo-ja">Começar já</button>
     <button class="btn" data-rc="proximo-nao">Agora não</button>
   </div>
-  <div id="rc-yt" class="rc-yt escondido">
+  <div id="rc-yt" class="rc-yt">
     <span><span id="rc-yt-titulo"></span><small id="rc-yt-dica"></small></span>
     <button class="btn btn-primario" id="rc-yt-ligar">🎤 Ligar nota e tom</button>
     <span class="rc-yt-tom">Tom <button class="btn" id="rc-yt-menos" aria-label="Baixar o tom do vídeo">−</button><b id="rc-yt-valor" aria-live="polite">0</b><button class="btn" id="rc-yt-mais" aria-label="Subir o tom do vídeo">+</button></span>
-    <button class="btn" data-rc="yt-voltar">⏹ Parar</button>
+    <button class="btn" id="rc-yt-parar" data-rc="yt-voltar">⏹ Parar</button>
   </div>
   <div id="rc-placar" class="rc-placar escondido">Nota agora: <b id="rc-placar-valor">—</b></div>
   <div id="rc-opcoes" class="rc-opcoes escondido">
@@ -293,6 +293,7 @@
       As apagadas ficam 30 dias na lixeira do Google Drive.</p>
     <div class="imp-barra escondido" id="site-barra"><div id="site-progresso"></div></div>
     <p id="site-texto" class="imp-atual" aria-live="polite"></p>
+    <details id="site-pendentes" class="imp-grupo escondido"><summary id="site-pend-titulo"></summary><ul id="site-pend-lista"></ul></details>
     <p id="site-aviso" class="aviso-fino escondido"></p>
     <div class="imp-botoes">
       <button id="site-enviar" class="btn btn-primario">☁ Enviar ao site</button>

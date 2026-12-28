@@ -611,7 +611,7 @@ async function abrirPrevia(alvo, editar = false) {
   $("#pv-tag-nova").value = "";
   mostrarTags();
   $("#pv-aviso-trecho").textContent = semTrecho
-    ? "🎬 Karaokê do YouTube: o vídeo toca no palco, sem baixar. Para mudar o tom e ter uma nota aproximada, toque em 🎤 Ligar nota e tom na aba Palco, no começo do vídeo." : "";
+    ? "🎬 Karaokê do YouTube: o vídeo toca no palco, sem baixar. Para mudar o tom e ter uma nota aproximada, comece o vídeo, volte a esta janela (o palco abre em outra) e toque em 🎤 Ligar nota e tom." : "";
   $("#nomes-usados").innerHTML = nomesUsados().map((n) => `<option value="${esc(n)}">`).join("");
   $("#pv-nome").value = "";
   desenharTom(pv);
@@ -1137,6 +1137,7 @@ function abrirYouTube(id, titulo, cantor = "") {
   $("#yt-player").addEventListener("load", (e) => e.target.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: "yt-player", channel: "widget" }), YT));
   $("#yt-titulo").textContent = cantor ? `🎤 ${cantor} — ${titulo}` : titulo;
   mostrarTela("palco-yt");
+  if (podeMudarTom()) toast("Para ter nota ou mudar o tom: na aba 🎬 Palco, toque em “🎤 Ligar nota e tom”.", 8000);
 }
 // a nota chegou da janela principal (nota-video.js): aparece por cima do vídeo que acabou
 function mostrarNotaVideo(d) {
@@ -3428,13 +3429,16 @@ if (!MODO_PALCO) {
   // serve para dar a nota (nota-video.js)
   let somVideo = null, ouvinte = null, tomN = 0, videoDe = null, ligandoSom = false;
   function desenharSomVideo() {
-    const pode = podeMudarTom();
+    const pode = podeMudarTom(), tocando = palcoVivo() && estadoPalco?.tela === "youtube";
+    $("#rc-yt").classList.toggle("chamando", tocando && pode && !somVideo);
+    $("#rc-yt-parar").classList.toggle("escondido", !tocando);
     $("#rc-yt-valor").textContent = tomN > 0 ? `+${tomN}` : tomN < 0 ? `−${-tomN}` : "0";
-    $("#rc-yt-menos").disabled = $("#rc-yt-mais").disabled = $("#rc-yt-ligar").disabled = !pode || ligandoSom;
+    $("#rc-yt-menos").disabled = $("#rc-yt-mais").disabled = $("#rc-yt-ligar").disabled = !pode || !tocando || ligandoSom;
     $("#rc-yt-ligar").classList.toggle("escondido", !!somVideo);
     $("#rc-yt-ligar").textContent = notaPermitida() ? "🎤 Ligar nota e tom" : "🎵 Ligar tom";
-    $("#rc-yt-titulo").textContent = ouvinte ? "🎤 Ouvindo a música e a sua voz: a nota sai no fim do vídeo" : somVideo ? "🎬 Vídeo do YouTube, sem nota" : "🎬 Vídeo do YouTube: não dá para gerar nota sem ligar o som";
+    $("#rc-yt-titulo").textContent = !tocando ? "🎬 Nota e tom no karaokê do YouTube" : ouvinte ? "🎤 Ouvindo a música e a sua voz: a nota sai no fim do vídeo" : somVideo ? "🎬 Vídeo do YouTube, sem nota" : "🎬 Quer nota ou mudar o tom deste vídeo?";
     $("#rc-yt-dica").textContent = !pode ? "Este navegador não ouve o som do vídeo: use o Chrome ou o Edge no computador."
+      : !tocando ? "O botão funciona quando um karaokê do YouTube estiver tocando no palco."
       : somVideo ? "O som está saindo por esta janela: deixe ela aberta. A nota é aproximada, porque o vídeo não tem a voz do cantor."
       : "Ligue no começo da música. O navegador pede para compartilhar: escolha a guia “nerdookê: palco”, com o áudio ligado.";
   }
@@ -3505,7 +3509,6 @@ if (!MODO_PALCO) {
       : `${d.artista || ""}${d.cantor ? (d.artista ? " — " : "") + "🎤 " + d.cantor : ""}`;
     $("#rc-controles").classList.toggle("escondido", tela !== "palco");
     renderOpcoes(tela === "palco" ? d?.opcoes : null, d?.ctrl || {});
-    $("#rc-yt").classList.toggle("escondido", tela !== "youtube");
     acompanharSomDoVideo(tela, d);
     $("#rc-placar").classList.toggle("escondido", d?.placar == null);
     if (d?.placar != null) $("#rc-placar-valor").textContent = d.placar;
@@ -4105,12 +4108,28 @@ async function verEnvio() {
   $("#site-aviso").textContent = resta === null ? "O Google Drive ainda não foi autorizado neste computador (veja o LEIAME)."
     : `A autorização do Google vale 7 dias enquanto o app está em teste e ${resta > 0 ? `vence em ${resta} dia(s)` : "pode ter vencido"}. O LEIAME mostra como renovar.`;
 }
+// o que mudou aqui e ainda não foi para o Drive: a lista fica na caixa "Enviar ao site" e o número, na aba Admin
+async function verPendentes() {
+  if (!acesso.admin || document.hidden) return;
+  const d = await api("/api/site/pendentes"), n = d.musicas.length + d.geral.length, bolha = $("#aba-site-cont");
+  bolha.classList.toggle("escondido", !n);
+  bolha.textContent = n > 99 ? "99+" : n;
+  bolha.title = `☁ ${n} ${n === 1 ? "item ainda não enviado" : "itens ainda não enviados"} ao site`;
+  $("#site-pendentes").classList.toggle("escondido", !n);
+  const conta = (t) => d.musicas.filter((m) => m.tipo === t).length, s = (k, um, mais) => (k ? [`${k} ${k === 1 ? um : mais}`] : []);
+  $("#site-pend-titulo").textContent = "⏳ Falta enviar: " + [...s(conta("nova"), "música nova", "músicas novas"), ...s(conta("mudou"), "música mudada", "músicas mudadas"),
+    ...s(conta("apagada"), "música apagada", "músicas apagadas"), ...d.geral.map((g) => g.toLowerCase())].join(", ");
+  const LIMITE = 300, html = d.geral.map((g) => `<li>${esc(g)}</li>`).join("") + d.musicas.slice(0, LIMITE).map((m) =>
+    `<li>${esc(m.titulo)} — ${esc(m.artista)} <small>${m.tipo === "nova" ? "nova" : m.tipo === "apagada" ? "apagada: sai do site" : "mudou: " + esc(m.mudou.join(", "))}</small></li>`).join("")
+    + (d.musicas.length > LIMITE ? `<li>e mais ${d.musicas.length - LIMITE}</li>` : "");
+  if ($("#site-pend-lista").dataset.ass !== html) { $("#site-pend-lista").dataset.ass = html; $("#site-pend-lista").innerHTML = html; }
+}
 const pedirEnvio = async (forcar) => {
   try { sitePedido = Date.now(); await api("/api/site/enviar", { corpo: { forcar } }); await verEnvio(); } catch (e) { sitePedido = 0; toast(e.message, 5000); }
 };
 $("#site-enviar").addEventListener("click", () => pedirEnvio(false));
 $("#site-forcar").addEventListener("click", () => confirm("Tirar do site todas as músicas apagadas aqui? Elas ficam 30 dias na lixeira do Drive.") && pedirEnvio(true));
-if (!MODO_PALCO && !WEB) repetir(verEnvio, 2000);
+if (!MODO_PALCO && !WEB) { repetir(verEnvio, 2000); verPendentes().catch(() => {}); repetir(verPendentes, 20000); }
 
 // ================================================================ início
 if (WEB && !MODO_PALCO && location.hash !== "#admin") mostrarTela("tela-palco"); // no site, entra direto no controle do palco
