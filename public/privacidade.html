@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Política de privacidade · nerdookê</title>
+<meta name="description" content="Que dados o nerdookê usa, para que servem, onde ficam e como apagar.">
+<link rel="icon" href="/marca/icone.svg">
+<link rel="stylesheet" href="/css/estilo.css">
+<style>
+.texto { max-width: 720px; margin: 0 auto; padding: 32px 20px 60px; line-height: 1.65; }
+.texto .logo { display: block; width: 220px; max-width: 70%; margin: 0 auto 24px; }
+.texto h1 { font-size: 1.7rem; line-height: 1.25; margin: 0 0 8px; }
+.texto h2 { font-size: 1.15rem; margin: 32px 0 8px; }
+.texto li { margin: 6px 0; }
+.texto a:not(.btn) { color: inherit; text-decoration: underline; }
+.texto footer { margin-top: 40px; opacity: .8; }
+</style>
+</head>
+<body>
+<main class="texto">
+<img class="logo" src="/marca/logo-sem-fundo.svg" alt="nerdookê">
+<h1>Política de privacidade do nerdookê</h1>
+<p>Atualizada em 28 de dezembro de 2026.</p>
+<p>O nerdookê (nerdooke) é um karaokê caseiro, sem fins comerciais. Ele não tem anúncios, não vende dados e não usa ferramentas de rastreamento próprias.</p>
+
+<h2>Dados do Google Drive</h2>
+<p>Só quem administra o nerdookê liga uma conta do Google. Os convidados não ligam nenhuma.</p>
+<ul>
+<li><b>O que é acessado:</b> somente os arquivos que o próprio nerdookê criou no Drive (permissão <code>drive.file</code>): músicas, letras, dados para a nota, sons e o catálogo, com o histórico de músicas cantadas. Ele não tem acesso aos outros arquivos do Drive.</li>
+<li><b>Para que serve:</b> enviar, atualizar e apagar esses arquivos, e tocar as músicas no site.</li>
+<li><b>Onde fica:</b> os arquivos ficam no Drive de quem administra. A chave de acesso fica no computador de quem administra e na configuração protegida do site, na Vercel.</li>
+<li><b>Com quem é compartilhado:</b> as músicas, as letras e o catálogo são mostrados a quem administra e aos convidados com o QR code. Os dados passam pela Vercel, que hospeda o site. Não são vendidos nem usados para anúncios ou para treinar inteligência artificial.</li>
+</ul>
+<p>O uso das informações recebidas das APIs do Google segue a <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Política de Dados do Usuário dos Serviços de API do Google</a>, incluindo os requisitos de Uso Limitado.</p>
+
+<h2>Dados de quem canta</h2>
+<ul>
+<li><b>Nome e música escolhida:</b> o nome que a pessoa digita e um código aleatório do celular dela servem para montar a fila. Saem da fila quando a música começa ou é retirada. O nome de quem está na vez fica guardado por até 6 horas.</li>
+<li><b>Músicas cantadas:</b> fica guardado quantas vezes cada música foi cantada e quando foi a última, sem o nome de quem cantou.</li>
+<li><b>Microfone:</b> usado só na tela do palco, com permissão, para calcular a nota e ouvir a voz na hora. O som é tratado no próprio aparelho: o site não o grava nem o envia.</li>
+<li><b>No navegador:</b> nome, código do celular, convite do QR code e preferências ficam guardados no próprio aparelho. Para apagar, limpe os dados do site no navegador.</li>
+<li><b>Cookie:</b> só há um, para manter quem administra conectado.</li>
+</ul>
+<p>A versão compacta do nerdookê também guarda o nome de cada palco e os vídeos tocados nele, apagados após 400 dias sem uso.</p>
+
+<h2>Serviços usados</h2>
+<ul>
+<li><b>Vercel:</b> hospeda o site e pode registrar dados técnicos de acesso, como o endereço IP.</li>
+<li><b>Upstash:</b> guarda a fila, as configurações e a contagem de músicas.</li>
+<li><b>Google Drive:</b> guarda as músicas e as letras.</li>
+<li><b>YouTube:</b> busca e toca vídeos de karaokê. Ao tocar um vídeo, o YouTube recebe dados do navegador, conforme a <a href="https://policies.google.com/privacy" rel="noopener">Política de Privacidade do Google</a>.</li>
+<li><b>LRCLIB e Deezer:</b> recebem o nome da música para buscar letras e trechos de prévia.</li>
+<li><b>ntfy:</b> na versão compacta, leva os pedidos do celular, com o nome de quem canta, até a TV.</li>
+</ul>
+
+<h2>Como apagar os dados</h2>
+<ul>
+<li><b>Convidados:</b> peçam a quem administra o karaokê em que cantaram para tirar o nome da fila ou apagar outros dados.</li>
+<li><b>Quem administra:</b> pode apagar os arquivos no próprio Drive e retirar o acesso do nerdookê em <a href="https://myaccount.google.com/connections" rel="noopener">myaccount.google.com/connections</a>.</li>
+</ul>
+
+<h2>Contato e mudanças</h2>
+<p>Dúvidas e pedidos vão para quem administra o nerdookê: a pessoa que mostrou o QR code ou o email de contato que aparece na tela de autorização do Google. Se esta política mudar, a data no início da página muda também.</p>
+<footer><a href="/sobre">Sobre o nerdookê</a></footer>
+</main>
+</body>
+</html>
