@@ -37,6 +37,8 @@ http.createServer(async (req, res) => {
     const mod = await import(pathToFileURL(arq).href + "?v=" + fs.statSync(arq).mtimeMs);
     return mod.default(req, res);
   }
+  const desvio = (config.redirects || []).find((x) => x.source === url.pathname);
+  if (desvio) { res.statusCode = 307; res.setHeader("Location", desvio.destination); return res.end(); }
   let rel = decodeURIComponent(url.pathname);
   if (rel.endsWith("/")) rel += "index";
   let arq = path.join(PUBLICO, rel);
@@ -45,4 +47,4 @@ http.createServer(async (req, res) => {
   if (!fs.existsSync(arq) || !fs.statSync(arq).isFile()) { res.statusCode = 404; return res.end("não encontrado"); }
   res.setHeader("Content-Type", TIPOS[path.extname(arq)] || "application/octet-stream");
   fs.createReadStream(arq).pipe(res);
-}).listen(PORTA, () => console.log(`nerdookê compacto em http://localhost:${PORTA}`));
+}).listen(PORTA, () => console.log(`nerdookê em http://localhost:${PORTA}`));

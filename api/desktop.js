@@ -1,6 +1,6 @@
 // A versão do desktop na internet: responde aos mesmos /api/... do servidor.py, lendo as músicas do Google Drive e
 // guardando a fila, as configurações e o que está tocando no Upstash (chaves "nd:"). O vercel.json manda para cá todo
-// /api/ que não é do compacto. Quem é quem:
+// /api/ que não tem arquivo próprio. Quem é quem:
 //   admin     = sessão do /login (controle, palco e Admin)
 //   emprestado = link de palco criado pelo admin (cabeçalho X-Palco): controle e palco, só da sala dele, até vencer
 //   convidado = convite do QR code (cabeçalho X-Convite): catálogo, prévias, fila e o controle da própria vez
@@ -10,8 +10,8 @@ import crypto from "node:crypto";
 import zlib from "node:zlib";
 import { DIAS_PALCO, Erro, convite, conviteValido, cookieSessao, corpo, criarSessao, EMAIL_ADMIN, ehAdmin, fimSessao, json, lerCookie, linkPalco, novaSala, palcoValido, postSeguro, rota, tokenPalco } from "./_comum.js";
 import { arquivo, dados, faixa, lerJSON, marca, pedaco, temDrive, texto, venceEm } from "./_drive.js";
-import { apagarHistorico, finalizarCompacto, palcoVivo, redis, registrarMusica, registrarPalco, temRegistro } from "./_registro.js";
-import { buscarApi, buscarGratis } from "./busca.js";
+import { apagarHistorico, palcoVivo, redis, registrarMusica, registrarPalco, temRegistro } from "./_registro.js";
+import { buscarApi, buscarGratis } from "./_busca.js";
 import SUGESTOES from "./_sugestoes.js";
 
 const MAX_POR_PESSOA = 3, MAX_FILA = 100, DIA = 864e5;
@@ -398,8 +398,7 @@ async function post(req, res, r, cx) {
     salasLidas = null;
     const { por } = await lerSalas(), meus = [...por.values()].filter((x) => x.meu);
     const fim = d.todos === true ? meus : [por.get(String(d.sala || ""))].filter(Boolean);
-    if (!fim.length && ehSala(d.sala)) { // está só no histórico: é do compacto
-      await finalizarCompacto(d.sala);
+    if (!fim.length && ehSala(d.sala)) { // está só no histórico (é do antigo compacto, que já não abre): fica como encerrado
       await registrarPalco(d.sala, { nome: "", tipo: "admin", exp: Date.now() - 1 }); // nome e tipo guardados antes não mudam
       return json(res, 200, { ok: true });
     }

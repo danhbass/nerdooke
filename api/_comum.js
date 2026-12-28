@@ -1,5 +1,5 @@
 // Partes comuns das funções (arquivos com "_" na frente não viram rota na Vercel).
-// Não há banco de dados: a sessão do admin e o convite da sala são assinados com SEGREDO (HMAC).
+// A sessão do admin e o convite da sala são assinados com SEGREDO (HMAC).
 import crypto from "node:crypto";
 
 export const EMAIL_ADMIN = (process.env.ADMIN_EMAIL || "danielrenato@outlook.com").trim().toLowerCase();
@@ -70,7 +70,7 @@ export function cookieSessao(req, valor, dias = DIAS_SESSAO) {
 }
 
 // ---------------------------------------------------------------- convite da sala (vai no QR code)
-// sala = código aleatório (também é o nome dos tópicos no ntfy); o convite prova que foi o admin que criou.
+// sala = código aleatório; o convite prova que foi o admin que criou.
 export function novaSala() {
   return b64(crypto.randomBytes(15)); // 20 caracteres
 }
@@ -91,7 +91,7 @@ export function conviteValido(texto) {
 
 // ---------------------------------------------------------------- palco para outra pessoa (link assinado)
 // O admin cria; quem recebe abre o palco sem login. O link só vale para aquela sala e vence sozinho
-// (sem banco de dados não dá para cancelar antes: por isso a validade é curta).
+// (ou antes, se for finalizado em Admin → Salas).
 export const DIAS_PALCO = [1, 3, 7];
 export function tokenPalco(sala, exp, nome) {
   const n = b64(nome);
@@ -109,34 +109,6 @@ export function palcoValido(texto) {
     return { sala, exp: Number(exp), nome: Buffer.from(n, "base64url").toString() };
   } catch { return null; }
 }
-
-// ---------------------------------------------------------------- mensagens da sala (ntfy.sh)
-// Qualquer um que saiba o nome do tópico consegue mandar mensagens direto ao ntfy. Por isso toda mensagem que
-// passa por /api/publicar sai assinada (ECDSA P-256), e o palco e os celulares ignoram o que não tem assinatura.
-// A chave é derivada do SEGREDO: não há nada a mais para configurar. A pública sai em /api/chave.
-let chaves = null;
-function chavesSala() {
-  if (chaves) return chaves;
-  const d = crypto.createHmac("sha256", segredo()).update("nerdooke|chave-das-mensagens").digest();
-  const ecdh = crypto.createECDH("prime256v1");
-  ecdh.setPrivateKey(d);
-  const pub = ecdh.getPublicKey(); // 04 | x (32) | y (32)
-  const publica = { kty: "EC", crv: "P-256", x: b64(pub.subarray(1, 33)), y: b64(pub.subarray(33)) };
-  chaves = { publica, privada: crypto.createPrivateKey({ key: { ...publica, d: b64(d) }, format: "jwk" }) };
-  return chaves;
-}
-export const chavePublica = () => chavesSala().publica;
-
-// envelope que vai para o ntfy: {c: canal, s: sala, t: quando, m: mensagem (texto JSON), a: assinatura}
-export function envelope(sala, canal, texto) {
-  const t = Date.now();
-  const a = crypto.sign("sha256", Buffer.from(`nerdooke|${sala}|${canal}|${t}|${texto}`),
-    { key: chavesSala().privada, dsaEncoding: "ieee-p1363" });
-  return JSON.stringify({ c: canal, s: sala, t, m: texto, a: b64(a) });
-}
-
-// O celular guarda um "dono" secreto; no ntfy só aparece esta versão embaralhada, que não dá para usar no lugar dele.
-export const idDono = (sala, dono) => assinar(`dono|${sala}|${dono}`).slice(0, 22);
 
 // ---------------------------------------------------------------- HTTP
 export function json(res, status, obj, extra = {}) {

@@ -1,8 +1,6 @@
-// GET /api/busca?q=...&k=1   (cabeçalho X-Convite: o convite da sala, ou a sessão do admin)
-// Procura vídeos no YouTube pela API oficial (chave em YOUTUBE_API_KEY). Só vídeos que podem tocar fora do YouTube.
-// A resposta fica guardada no cache da Vercel por 7 dias: a mesma busca não gasta a cota de novo.
-// Se a cota acabar (ou a chave faltar), usa a busca gratuita do próprio site do YouTube.
-import { Erro, conviteValido, ehAdmin, json, palcoValido, rota } from "./_comum.js";
+// Busca de vídeos no YouTube, usada pelo desktop.js: pela API oficial (chave em YOUTUBE_API_KEY, só vídeos que podem
+// tocar fora do YouTube) ou, sem chave ou sem cota, pela busca gratuita do próprio site do YouTube.
+import { Erro } from "./_comum.js";
 
 const API = "https://www.googleapis.com/youtube/v3";
 
@@ -70,26 +68,3 @@ export async function buscarGratis(q) {
       dur: duracao(v.lengthText.simpleText),
     }));
 }
-
-let semCotaAte = 0;
-
-export default rota(async (req, res) => {
-  if (req.method !== "GET") throw new Erro(405, "use GET");
-  if (!ehAdmin(req) && !conviteValido(req.headers["x-convite"]) && !palcoValido(req.headers["x-palco"])) throw new Erro(401, "Convite da sala inválido ou vencido. Leia o QR code da TV de novo.");
-  const u = new URL(req.url, "http://x");
-  let q = (u.searchParams.get("q") || "").trim().replace(/\s+/g, " ").slice(0, 100);
-  if (q.length < 2) throw new Erro(400, "digite o que procurar");
-  if (u.searchParams.get("k") === "1" && !/karaok|playback/i.test(q)) q += " karaokê";
-  const chave = process.env.YOUTUBE_API_KEY;
-  let itens = null, fonte = "api";
-  if (chave && Date.now() > semCotaAte) {
-    try { itens = await buscarApi(q, chave); }
-    catch (e) {
-      // cota acabou: nem tenta a API por 1 hora; outro erro (chave errada, YouTube fora): 5 minutos
-      semCotaAte = Date.now() + (e.status === 429 ? 3600e3 : 300e3);
-      console.warn("API do YouTube falhou, usando a busca gratuita:", e.message);
-    }
-  }
-  if (!itens) { itens = await buscarGratis(q); fonte = "gratis"; }
-  json(res, 200, { itens, fonte }, { "Cache-Control": "public, max-age=3600, s-maxage=604800" });
-});

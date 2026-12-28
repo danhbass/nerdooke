@@ -50,12 +50,6 @@ export function registrarMusica(sala, id, titulo) {
   ]));
 }
 
-// "Finalizar" num palco do compacto: o link dele é só assinado (não dá para apagar), então fica anotado aqui que não vale mais
-export const finalizarCompacto = (sala) => redis([["SET", `nk:fim:${sala}`, "1", "EX", VIDA]]);
-export async function finalizada(sala) {
-  return Boolean(sala && ((await semFalhar(redis([["GET", `nk:fim:${sala}`]]))) || [])[0]);
-}
-
 // apaga o histórico de um palco, ou de todos (com as mais tocadas). Não mexe em palcos abertos: eles voltam a aparecer sozinhos.
 export async function apagarHistorico(sala) {
   const deles = (s) => ["DEL", `nk:p:${s}`, `nk:t:${s}`, `nk:m:${s}`];
