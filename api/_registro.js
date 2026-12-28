@@ -4,9 +4,6 @@
 //   nk:palcos        ZSET  sala → quando foi criado (ms)
 //   nk:p:<sala>      HASH  nome, tipo (admin | emprestado), criado, exp, aberto, visto, musicas
 //   nk:t:<sala>      LIST  últimas 500 músicas tocadas: {i: vídeo, t: título, q: quando}
-//   nk:m:<sala>      ZSET  vídeo → vezes tocado naquele palco
-//   nk:musicas       ZSET  vídeo → vezes tocado em todos os palcos
-//   nk:titulos       HASH  vídeo → título
 const URL_ = () => (process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || "").replace(/\/$/, "");
 const TOKEN = () => process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || "";
 export const temRegistro = () => Boolean(URL_() && TOKEN());
@@ -20,7 +17,9 @@ export async function redis(cmds) {
     body: JSON.stringify(cmds.map((c) => c.map(String))), signal: AbortSignal.timeout(6000),
   });
   if (!r.ok) throw new Error(`Upstash respondeu ${r.status}`);
-  return (await r.json()).map((x) => x.result);
+  const d = await r.json(), erro = d.find((x) => x.error);
+  if (erro) throw new Error("Upstash: " + erro.error);
+  return d.map((x) => x.result);
 }
 // o registro nunca derruba o palco: se o Upstash falhar, só fica sem guardar
 export const semFalhar = (p) => p.catch((e) => console.error("registro:", e.message));
@@ -44,13 +43,12 @@ export function registrarMusica(sala, id, titulo) {
   const t = String(titulo || "").slice(0, 120), agora = Date.now();
   return semFalhar(redis([
     ["LPUSH", `nk:t:${sala}`, JSON.stringify({ i: id, t, q: agora })], ["LTRIM", `nk:t:${sala}`, 0, 499],
-    ["ZINCRBY", `nk:m:${sala}`, 1, id], ["ZINCRBY", "nk:musicas", 1, id], ["HSET", "nk:titulos", id, t],
-    ["HINCRBY", `nk:p:${sala}`, "musicas", 1], ["HSET", `nk:p:${sala}`, "visto", agora, "ultima", t],
-    ...[`nk:t:${sala}`, `nk:m:${sala}`, "nk:musicas", "nk:titulos", `nk:p:${sala}`].map((k) => ["EXPIRE", k, VIDA]),
+    ["HINCRBY", `nk:p:${sala}`, "musicas", 1], ["HSET", `nk:p:${sala}`, "visto", agora],
+    ...[`nk:t:${sala}`, `nk:p:${sala}`].map((k) => ["EXPIRE", k, VIDA]),
   ]));
 }
 
-// apaga o histórico de um palco, ou de todos (com as mais tocadas). Não mexe em palcos abertos: eles voltam a aparecer sozinhos.
+// apaga o histórico de um palco, ou de todos (nk:m, nk:musicas e nk:titulos são da versão antiga). Não mexe em palcos abertos: eles voltam a aparecer sozinhos.
 export async function apagarHistorico(sala) {
   const deles = (s) => ["DEL", `nk:p:${s}`, `nk:t:${s}`, `nk:m:${s}`];
   if (sala) return redis([deles(sala), ["ZREM", "nk:palcos", sala]]);
@@ -58,31 +56,17 @@ export async function apagarHistorico(sala) {
   return redis([...salas.map(deles), ["DEL", "nk:palcos", "nk:musicas", "nk:titulos"]]);
 }
 
-const pares = (lista) => { const o = []; for (let i = 0; i < (lista || []).length; i += 2) o.push([lista[i], Number(lista[i + 1])]); return o; };
 const hash = (lista) => { const o = {}; for (let i = 0; i < (lista || []).length; i += 2) o[lista[i]] = lista[i + 1]; return o; };
 
-// visão geral para o admin: últimos palcos (com o top 5 de cada) e as mais tocadas de todos
+// os últimos 60 palcos, para o admin
 export async function resumo() {
-  const [salas, top, total] = await redis([["ZREVRANGE", "nk:palcos", 0, 59], ["ZREVRANGE", "nk:musicas", 0, 19, "WITHSCORES"],
-    ["ZCARD", "nk:musicas"]]);
-  const lista = salas || [];
-  const res = await redis(lista.flatMap((s) => [["HGETALL", `nk:p:${s}`], ["ZREVRANGE", `nk:m:${s}`, 0, 4, "WITHSCORES"]]));
-  const tops = pares(top);
-  const ids = [...new Set([...tops.map(([i]) => i), ...lista.flatMap((_, n) => pares(res[n * 2 + 1]).map(([i]) => i))])];
-  const titulos = ids.length ? (await redis([["HMGET", "nk:titulos", ...ids]]))[0] : [];
-  const tit = Object.fromEntries(ids.map((i, n) => [i, titulos[n] || i]));
-  const agora = Date.now();
-  return {
-    palcos: lista.map((s, n) => {
-      const h = hash(res[n * 2]);
-      const visto = Number(h.visto || 0);
-      return { sala: s, nome: h.nome || "", tipo: h.tipo || "?", criado: Number(h.criado || 0), exp: Number(h.exp || 0) || null,
-        aberto: Number(h.aberto || 0) || null, visto: visto || null, aoVivo: agora - visto < 3 * 60e3,
-        vencido: Boolean(Number(h.exp) && Number(h.exp) < agora), musicas: Number(h.musicas || 0), ultima: h.ultima || "",
-        top: pares(res[n * 2 + 1]).map(([i, v]) => ({ id: i, t: tit[i], n: v })) };
-    }),
-    top: tops.map(([i, v]) => ({ id: i, t: tit[i], n: v })), diferentes: Number(total || 0),
-  };
+  const salas = (await redis([["ZREVRANGE", "nk:palcos", 0, 59]]))[0] || [];
+  const res = await redis(salas.map((s) => ["HGETALL", `nk:p:${s}`])), agora = Date.now();
+  return { palcos: salas.map((s, n) => {
+    const h = hash(res[n]), visto = Number(h.visto || 0), exp = Number(h.exp || 0);
+    return { sala: s, nome: h.nome || "", tipo: h.tipo || "?", criado: Number(h.criado || 0), exp: exp || null, aberto: Number(h.aberto || 0) || null,
+      visto: visto || null, aoVivo: agora - visto < 3 * 60e3, vencido: Boolean(exp && exp < agora), musicas: Number(h.musicas || 0) };
+  }) };
 }
 
 export async function tocadas(sala) {

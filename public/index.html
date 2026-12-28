@@ -271,7 +271,7 @@
       <small id="nota-resumo-curto" class="imp-resumo-curto"></small></button></h4>
     <div class="painel-mini" aria-hidden="true"><div id="nota-mini"></div></div>
     <div id="nota-corpo">
-      <p id="cfg-nota-contagem" class="aviso-fino">Lê a melodia da voz original de cada música: ela mostra onde a música tem canto e desenha o guia de notas.
+      <p class="aviso-fino">Lê a melodia da voz original de cada música: é com ela que o canto é comparado para dar a nota.
         Com a voz já separada leva segundos por música; se ainda faltar tirar a voz, alguns minutos.</p>
       <div class="imp-barra"><div id="nota-progresso" class="barra-cheia"></div></div>
       <p id="nota-atual" class="imp-atual"></p>
@@ -286,7 +286,7 @@
     </div>
   </section>
   <section id="painel-site" class="cfg-secao so-pc">
-    <h4>☁ Enviar ao site <small id="site-resumo" class="imp-resumo-curto"></small></h4>
+    <h4>☁ Enviar ao site <small class="imp-resumo-curto"></small></h4>
     <p class="aviso-fino">Leva ao site as músicas novas e as que você editou (tags, refrão, letra, corte e tom) e tira de lá as que você apagou.
       As apagadas ficam 30 dias na lixeira do Google Drive.</p>
     <div class="imp-barra escondido" id="site-barra"><div id="site-progresso"></div></div>
@@ -370,18 +370,6 @@
       </div>
     </section>
 
-    <section class="cfg-secao" hidden>
-      <h4>🎤 Nota e microfone</h4>
-      <div class="opcao">
-        <div class="opcao-texto">
-          <b>Usar a nota (pontuação pelo microfone)</b>
-          <small>Desligue quando não houver microfone no computador: o app não pede o microfone nem mostra a pontuação.
-            Eco na caixa e gravação continuam disponíveis.</small>
-        </div>
-        <label class="chave"><input id="cfg-nota" type="checkbox" aria-label="Usar a nota"><span class="trilho"></span></label>
-      </div>
-    </section>
-
     <section class="cfg-secao">
       <h4>🎨 Tema</h4>
       <div class="temas" id="cfg-temas" role="radiogroup" aria-label="Tema de cores">
@@ -403,43 +391,6 @@
       </div>
       <div id="cfg-mascotes" class="cfg-mascotes" role="group" aria-label="Estilos em que o mascote se veste"></div>
       <small class="aviso-fino">Toque num estilo para ligar ou desligar só o visual dele.</small>
-    </section>
-    <section class="cfg-secao" hidden><!-- tamanho da letra: fica na aba Palco -->
-      <h4>🎬 Palco</h4>
-      <div class="opcao">
-        <div class="opcao-texto">
-          <b>Tamanho da letra</b>
-          <small>Aumente se a TV estiver longe ou a sala for grande. Vale para todas as músicas.</small>
-          <div class="tamanho-linha">
-            <button id="cfg-letra-menos" class="btn" title="Diminuir">A−</button>
-            <input id="cfg-letra" type="range" min="60" max="200" step="10" value="100">
-            <button id="cfg-letra-mais" class="btn" title="Aumentar">A+</button>
-            <span id="cfg-letra-valor" class="valor">100%</span>
-          </div>
-          <div id="previa-letra" class="previa-letra" hidden>
-            <div>
-              <div class="linha atual"><span class="palavra" style="--p:100%">Quando eu digo </span><span class="palavra" style="--p:40%">que deixei </span><span class="palavra">de te amar</span></div>
-              <div class="linha proxima">É porque eu te amo</div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="cfg-secao" hidden>
-      <h4>📱 Celulares</h4>
-      <div class="opcao">
-        <div class="opcao-texto">
-          <b>Escolher músicas pelo celular</b>
-          <small>No mesmo Wi-Fi, abra <b id="cfg-endereco" class="copiavel"></b> ou leia o QR code da tela Palco.</small>
-        </div>
-        <button id="cfg-qr" class="btn">Mostrar QR</button>
-      </div>
-    </section>
-
-    <section class="cfg-secao" hidden>
-      <h4>🛠️ Programas e pastas</h4>
-      <ul id="cfg-status" class="cfg-status"></ul>
     </section>
   
     <div class="rodape-cfg"><button id="cfg-salvar" class="btn btn-primario">Salvar configurações</button></div>
@@ -746,12 +697,6 @@
     <button id="pv-fila" class="btn">+ Pôr na fila</button>
     <button id="pv-cantar" class="btn btn-primario">🎤 Cantar agora</button>
   </div>
-</dialog>
-<dialog id="dlg-qr" class="janela janela-qr">
-  <h3>Escolha as músicas pelo celular</h3>
-  <div id="qr-grande" class="qr qr-grande"></div>
-  <p class="qr-texto"><span class="so-pc">Conecte o celular no mesmo Wi-Fi e leia o código, ou abra<br></span><span class="so-web">Leia o código com a câmera do celular<br></span><b id="endereco-celular-2"></b></p>
-  <div class="rodape-janela"><button class="btn" data-fechar>Fechar</button></div>
 </dialog>
 
 <div id="proximo" class="proximo escondido">

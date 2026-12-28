@@ -8,11 +8,12 @@ import { comTodas, procurador, montarLista, ordemDe, guardarOrdem } from "./suge
 // ================================================================ utilidades
 const $ = (s) => document.querySelector(s);
 const api = async (url, opts = {}) => {
+  const signal = opts.ms ? AbortSignal.timeout(opts.ms) : undefined; // o que se repete não pode ficar preso num pedido sem resposta
   const r = await fetch(url, opts.corpo !== undefined
-    ? { method: "POST", headers: { "Content-Type": "application/json", ...cabecalhos() }, body: JSON.stringify(opts.corpo) }
-    : { headers: cabecalhos() });
+    ? { signal, method: "POST", headers: { "Content-Type": "application/json", ...cabecalhos() }, body: JSON.stringify(opts.corpo) }
+    : { signal, headers: cabecalhos() });
   const dados = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(dados.erro || `erro ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(dados.erro || `erro ${r.status}`), { status: r.status });
   return dados;
 };
 const norm = (s) => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -34,11 +35,13 @@ function lerJSON(chave, padrao) {
 }
 const canal = "BroadcastChannel" in window ? new BroadcastChannel("videoke" + PALCO.slice(0, 20)) : null;
 // troca o conteúdo de uma lista só se mudou: redesenhar à toa a cada segundo engolia cliques e o foco do teclado
-// repete fn a cada ms, sem nunca rodar duas ao mesmo tempo (servidor lento não faz o mesmo comando valer duas vezes)
+// repete fn a cada ms, sem nunca rodar duas ao mesmo tempo (servidor lento não faz o mesmo comando valer duas vezes);
+// fn pode devolver outro intervalo para a próxima vez
 function repetir(fn, ms) {
   const volta = async () => {
-    try { await fn(); } catch {}
-    setTimeout(volta, ms);
+    let outro;
+    try { outro = await fn(); } catch {}
+    setTimeout(volta, typeof outro === "number" ? outro : ms);
   };
   setTimeout(volta, ms);
 }
@@ -428,7 +431,7 @@ for (const k of FILTROS) {
   });
 }
 $("#filtro-limpar").addEventListener("click", () => {
-  Object.assign(filtro, { estilo: "", letra: "", voz: "", final: "", nota: "todas" });
+  Object.assign(filtro, { estilo: "", voz: "", final: "", nota: "todas" });
   $("#admin-filtro").value = "";
   localStorage.setItem("filtrosCatalogo", JSON.stringify(filtro));
   renderLista();
@@ -564,7 +567,7 @@ async function buscarYouTube(forcar = false) {
     ultimaBusca = "";
     mostrarBotaoYT();
     aviso.innerHTML = `${esc(e.message)}<br>Atalho: <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(q)}"
-      target="_blank" rel="noopener">abrir a busca no YouTube</a>, copiar o link do vídeo e colar em Admin → Catálogo.`;
+      target="_blank" rel="noopener">abrir a busca no YouTube</a>, ${WEB ? "ou tentar de novo daqui a pouco" : "copiar o link do vídeo e colar em Admin → Catálogo"}.`;
     return [];
   }
 }
@@ -1103,12 +1106,26 @@ async function baixarLinkYouTube(id) {
 }
 
 let ytAtual = null;
+const YT = "https://www.youtube.com";
+addEventListener("message", (ev) => {
+  if (ev.origin !== YT || !ytAtual || ytAtual.acabou || ev.source !== $("#yt-player").contentWindow) return;
+  let d;
+  try { d = JSON.parse(ev.data); } catch { return; }
+  const fim = (d.event === "onStateChange" ? d.info : d.info?.playerState) === 0, erro = d.event === "onError";
+  if (!fim && !erro) return;
+  const este = ytAtual;
+  este.acabou = true;
+  if (erro) toast("O dono deste vídeo não deixa tocar fora do YouTube.", 6000);
+  setTimeout(() => { if (ytAtual === este) fecharYouTube(); }, erro ? 6000 : 2500);
+});
 function abrirYouTube(id, titulo, cantor = "") {
   if (!MODO_PALCO) { enviarPalco({ tipo: "youtube", id, titulo, cantor }); mostrarTela("tela-palco"); return; }
   ytAtual = { id, titulo };
   cantorAtual = cantor;
-  $("#yt-player").outerHTML = `<iframe id="yt-player" src="https://www.youtube.com/embed/${id}?autoplay=1&rel=0"
+  $("#yt-player").outerHTML = `<iframe id="yt-player" src="https://www.youtube.com/embed/${id}?autoplay=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}"
     allow="autoplay; fullscreen; encrypted-media" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+  // pede ao player que avise quando o vídeo acabar (ou não puder tocar): aí a fila anda sozinha
+  $("#yt-player").addEventListener("load", (e) => e.target.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: "yt-player", channel: "widget" }), YT));
   $("#yt-titulo").textContent = cantor ? `🎤 ${cantor} — ${titulo}` : titulo;
   $("#yt-baixar").classList.toggle("escondido", !podeBaixar());
   $("#yt-dica-baixar").classList.toggle("escondido", !podeBaixar());
@@ -1428,6 +1445,22 @@ async function montarAudio() {
   const g = (status.volume_guia ?? 35) / 100 * 0.6; // 100% = voz bem presente, mas ainda abaixo do original
   return misturar(ctx, instr, voz, g);
 }
+// troca o áudio no meio da música (guia, com/sem voz) e segue de onde estava. Se pedirem outra troca enquanto esta
+// carrega, vale a última; se falhar, a música continua com o áudio de antes
+let retomar = false;
+async function trocarAudio() {
+  retomar ||= rodando;
+  const pos = tempoAtual(), meu = seqAudio + 1;
+  let ok = true;
+  try { if (!await carregarAudio(pos)) return true; } // outra troca (ou outra música) tomou o lugar
+  catch (e) {
+    if (meu !== seqAudio || !tocando) return true;
+    toast("Não consegui trocar o áudio: " + e.message, 5000);
+    ok = false;
+  }
+  if (retomar) { retomar = false; tocar(); }
+  return ok;
+}
 let guiaTimer = null;
 function aplicarGuia(on, vol, salvar = true) {
   status.voz_guia = !!on;
@@ -1436,10 +1469,7 @@ function aplicarGuia(on, vol, salvar = true) {
   mostrarGuia();
   if (!MODO_PALCO || !tocando || !guiaPossivel() || !shifter) return;
   clearTimeout(guiaTimer); // espera parar de mexer no volume para remontar o áudio
-  guiaTimer = setTimeout(async () => {
-    const pos = tempoAtual(), estava = rodando;
-    if (await carregarAudio(pos).catch(() => false) && estava) tocar();
-  }, 250);
+  guiaTimer = setTimeout(() => { if (tocando && shifter) trocarAudio(); }, 250);
 }
 function alternarGuia() {
   if (tocando && !tocando.instr_separado) {
@@ -1499,6 +1529,7 @@ async function carregarAudio(posicao = 0) {
     await letraPedida;
     if (meu !== seqAudio || tocando?.id !== id) return false;
     const buf = semSilencioFinal(inteiro);
+    if (rodando) { retomar = true; pausar(); } // apertaram ▶ enquanto carregava
     if (shifter) { shifter.off(); try { shifter.disconnect(); } catch {} }
     terminou = false;
     shifter = new PitchShifter(ctx, buf, BUFFER, () => { terminou = true; });
@@ -1616,11 +1647,16 @@ async function abrirPalcoJa(id, opcoes) {
   try {
     ok = await carregarAudio(0);
   } catch (e) {
-    if (vez === seqAbrir) toast("Não consegui abrir o áudio: " + e.message, 6000);
+    if (vez !== seqAbrir || !tocando) return;
+    toast("Não consegui abrir o áudio: " + e.message, 6000);
+    // sem voltar sozinho, a tela ficava parada nela e a fila não andava (o aviso espera a letra, que apagaria ele)
+    pLetra.then(() => { if (vez === seqAbrir && tocando && !shifter) avisoPalco("Não consegui abrir esta música. Voltando…"); });
+    setTimeout(() => { if (vez === seqAbrir && tocando && !shifter) fecharPalco(); }, 6000);
     return;
   }
   await pLetra;
   if (!ok || vez !== seqAbrir) return; // outra música foi pedida enquanto esta carregava
+  retomar = false;
   tocar();
   cancelAnimationFrame(raf);
   raf = requestAnimationFrame(quadro);
@@ -1635,24 +1671,30 @@ function fecharPalco() {
   pausar();
   pararVideo();
   if (shifter) { shifter.off(); shifter = null; }
+  retomar = false;
   cancelAnimationFrame(raf);
   pararFundo();
   cacheAudio = { id: null, instr: null, voz: null };
   tocando = null;
   cantorAtual = "";
   mostrarTela(abaAtual); // a janela do palco continua em tela cheia entre uma música e outra
-  carregarTudo();
+  carregarTudo().catch(() => {});
   setTimeout(verificarFila, 300);
 }
 
 async function carregarLetra() {
   const id = tocando.id;
   avisoPalco("Procurando a letra…");
-  try {
-    const l = await api(`/api/letra/${id}`);
-    if (tocando?.id === id) aplicarLetra(l); // a letra de uma música que já saiu não entra na próxima
-  } catch (e) {
-    if (tocando?.id === id) avisoPalco("Não consegui buscar a letra: " + e.message);
+  for (let vez = 1; ; vez++) {
+    try {
+      const l = await api(`/api/letra/${id}`, WEB ? { ms: 15000 } : {});
+      if (tocando?.id === id) aplicarLetra(l); // a letra de uma música que já saiu não entra na próxima
+      return;
+    } catch (e) {
+      if (tocando?.id !== id) return;
+      if (vez === 3) return avisoPalco("Não consegui buscar a letra: " + e.message);
+      await new Promise((ok) => setTimeout(ok, 1000 * vez)); // uma falha rápida da rede não deixa a música inteira sem letra
+    }
   }
 }
 
@@ -1668,8 +1710,8 @@ function aplicarLetra(l) {
   $("#letra-simples").classList.toggle("escondido", !letraSimples);
   $("#letra-simples-texto").textContent = letraSimples;
   if (linhas.length) avisoPalco("");
-  else if (letraSimples) avisoPalco("Letra sem marcação de tempo: rolando automaticamente. Use “Trocar” para achar uma sincronizada.");
-  else avisoPalco(l.erro ? `Letra: ${l.erro}` : "Letra não encontrada. Use “Trocar” para buscar ou colar uma.");
+  else if (letraSimples) avisoPalco("Letra sem marcação de tempo: rolando automaticamente." + (WEB ? "" : " Use “Trocar” para achar uma sincronizada."));
+  else avisoPalco(l.erro ? `Letra: ${l.erro}` : "Letra não encontrada." + (WEB ? "" : " Use “Trocar” para buscar ou colar uma."));
 }
 
 function avisoPalco(txt) {
@@ -1837,8 +1879,8 @@ async function alternarVersao() {
   if (!tocando?.instr_separado) return;
   versao = versao === "instrumental" ? "original" : "instrumental";
   atualizarVersao();
-  const pos = tempoAtual(), estava = rodando;
-  if (await carregarAudio(pos).catch((e) => { toast("Não consegui trocar o áudio: " + e.message); return false; }) && estava) tocar();
+  const id = tocando.id;
+  if (!await trocarAudio() && tocando?.id === id) { versao = versao === "instrumental" ? "original" : "instrumental"; atualizarVersao(); }
 }
 function atualizarFaixaInstr() {
   const f = $("#faixa-instr");
@@ -1856,7 +1898,7 @@ function atualizarFaixaInstr() {
   } else {
     $("#faixa-instr-texto").textContent = status.demucs
       ? "Esta música está com a voz original."
-      : "Esta música está com a voz original. Instale o Demucs para removê-la (veja o LEIAME).";
+      : "Esta música está com a voz original." + (WEB ? "" : " Instale o Demucs para removê-la (veja o LEIAME).");
     b.classList.toggle("escondido", !status.demucs);
     b.disabled = false;
   }
@@ -1868,8 +1910,7 @@ async function vozRemovida() {
   versao = "instrumental";
   atualizarVersao();
   atualizarFaixaInstr();
-  const pos = tempoAtual(), estava = rodando;
-  if (await carregarAudio(pos).catch((e) => { toast("Não consegui trocar o áudio: " + e.message); return false; }) && estava) tocar();
+  await trocarAudio();
 }
 async function mudarSinc(d, msg) {
   if (!tocando) return;
@@ -1921,6 +1962,7 @@ $("#l-atual").addEventListener("click", trocarVozDaLinha);
 $("#volume").addEventListener("input", (e) => { if (ganho) ganho.gain.value = e.target.value / 100; });
 let arrastando = false;
 $("#progresso").addEventListener("pointerdown", () => (arrastando = true));
+for (const fim of ["pointerup", "pointercancel"]) $("#progresso").addEventListener(fim, () => setTimeout(() => (arrastando = false))); // sem mover, não há "change"
 $("#progresso").addEventListener("change", (e) => {
   arrastando = false;
   buscar((e.target.value / 1000) * (tocando?.duracaoReal || 0));
@@ -2247,7 +2289,7 @@ function notaFinal() {
 // por que a música acabou sem nota (vazio: a nota está desligada nas configurações, não é surpresa)
 function motivoSemNota() {
   if (!notaPermitida()) return "";
-  if (!melodia) return "Sem nota: esta música ainda não tem a nota preparada (Admin → Catálogo → Preparar nota).";
+  if (!melodia) return "Sem nota: esta música ainda não tem a nota preparada" + (WEB ? "." : " (Admin → Catálogo → Preparar nota).");
   if (micFalhou) return "Sem nota: não consegui usar o microfone. Confira a permissão no navegador.";
   if (!notaLigada) return "Sem nota: ela estava desligada. Tecle N para ligar.";
   if (!placar.ouvidos) return "Sem nota: não ouvi sua voz. Confira se o microfone certo está escolhido e o volume dele.";
@@ -2407,7 +2449,7 @@ function desenharQR(alvo, url) {
 }
 
 // no site, cada vez que o admin abre o palco nasce um link novo, de 24 horas (recarregar a janela mantém o mesmo)
-let abrindoSala = null;
+let abrindoSala = null, filaAntes = "", filaMexeu = Date.now();
 async function abrirSala() {
   try { guardarSala((await api("/api/palcos/abrir", { corpo: {} })).sala); $(".palco-vencido")?.remove(); } finally { abrindoSala = null; }
 }
@@ -2427,19 +2469,33 @@ async function atualizarFila() {
     if (!minhaSala()) abrindoSala = abrirSala().catch(() => { salaPedida = false; });
   }
   if (abrindoSala) await abrindoSala;
-  try { r = await api("/api/fila"); } catch { return; }
+  try { r = await api("/api/fila", { ms: 15000 }); } catch (e) {
+    if (WEB && e.status === 401) { if (!PALCO) pedirLogin(); return 30000; } // o emprestado que venceu é avisado pelo verAcesso
+    return;
+  }
+  $(".palco-login")?.remove();
   fila = r.fila;
+  const mudou = JSON.stringify(fila);
+  if (mudou !== filaAntes || tocando || ytAtual) { filaAntes = mudou; filaMexeu = Date.now(); }
   if (WEB) conferirSala(r.sala);
   if (r.endereco !== enderecoCel) {
     enderecoCel = r.endereco;
-    $("#endereco-celular").textContent = $("#endereco-celular-2").textContent = enderecoCel.split("#")[0]; // no site, o convite vai só dentro do QR
+    $("#endereco-celular").textContent = enderecoCel.split("#")[0]; // no site, o convite vai só dentro do QR
     desenharQR($("#qr"), enderecoCel);
-    desenharQR($("#qr-grande"), enderecoCel);
     desenharQR($("#qr-espera"), enderecoCel);
     desenharQR($("#qr-canto-img"), enderecoCel);
   }
   renderFila();
   verificarFila();
+  // no site, sem festa (10 minutos parado) ou com a página escondida, pergunta menos: poupa o banco gratuito
+  if (WEB && (Date.now() - filaMexeu > 600000 || (!MODO_PALCO && document.hidden))) return 20000;
+}
+if (WEB) document.addEventListener("visibilitychange", () => { if (!document.hidden) atualizarFila(); });
+// o login venceu: o controle vai para a tela de entrar; o palco avisa e volta sozinho quando entrarem de novo
+function pedirLogin() {
+  if (tocando || ytAtual) return;
+  if (!MODO_PALCO) return location.replace("/login?volta=/");
+  if (!$(".palco-vencido")) document.body.insertAdjacentHTML("beforeend", `<main class="palco-vencido palco-login"><img src="/static/marca/logo-sem-fundo.svg" alt="nerdookê"><h1>🔑 Entre de novo</h1><p>O login venceu. Entre no controle, neste computador: o palco volta sozinho.</p></main>`);
 }
 
 let arrastandoFila = null; // {uid, li, de}: enquanto arrasta, a lista não é redesenhada
@@ -2534,7 +2590,7 @@ $("#lista-fila").addEventListener("click", async (ev) => {
 function verificarFila() {
   if (!MODO_PALCO || abrindo) return; // quem chama o próximo é a janela do palco
   if (proximoItem) {
-    if (!fila.some((x) => x.uid === proximoItem.uid)) esconderProximo();
+    if (!fila.some((x) => x.uid === proximoItem.uid)) { esconderProximo(); sairDoFim(); }
     return;
   }
   const livre = telaLivre() && !tocando && !ytAtual && !document.querySelector("dialog[open]");
@@ -2565,6 +2621,10 @@ function esconderProximo() {
 }
 async function iniciarItem(it) {
   if (!MODO_PALCO) { enviarPalco({ tipo: "item", it }); mostrarTela("tela-palco"); return; }
+  abrindo++;
+  try { await iniciarItemJa(it); } finally { abrindo--; }
+}
+async function iniciarItemJa(it) {
   esconderProximo();
   try { await api("/api/fila/iniciar", { corpo: { uid: it.uid } }); } catch {}
   fila = fila.filter((x) => x.uid !== it.uid);
@@ -2573,20 +2633,23 @@ async function iniciarItem(it) {
   if (ytAtual) fecharYouTube();
   esconderProximo(); // fechar a tela pode ter chamado o próximo de novo
   if (it.musica) {
-    await carregarTudo();
-    abrirPalco(it.musica, { cantor: it.nome, ...(it.tom != null ? { tom: it.tom } : {}) });
+    await carregarTudo().catch(() => {}); // sem rede, vale o catálogo que já está aqui: a vez do cantor não se perde
+    await abrirPalco(it.musica, { cantor: it.nome, ...(it.tom != null ? { tom: it.tom } : {}) });
   } else if (it.yt) abrirYouTube(it.yt.id, it.yt.titulo, it.nome);
 }
 $("#proximo-ja").addEventListener("click", () => proximoItem && iniciarItem(proximoItem));
-$("#proximo-nao").addEventListener("click", () => { if (proximoItem) filaDispensada.add(proximoItem.uid); esconderProximo(); });
+$("#proximo-nao").addEventListener("click", () => { if (proximoItem) filaDispensada.add(proximoItem.uid); esconderProximo(); sairDoFim(); });
+// ninguém vai cantar agora: a música que já acabou não fica parada na tela
+function sairDoFim() { if (tocando && terminou && !rodando) fecharPalco(); }
 
 
 // comandos que chegam do celular
 let ultimoComando = null;
 async function buscarComandos() {
-  if (WEB && !tocando && ultimoComando !== null) return; // sem ninguém cantando não há comando: poupa o banco gratuito
+  // sem ninguém cantando não há comando: poupa o banco gratuito. O que chegou nesse meio-tempo era para a música que já acabou
+  if (WEB && !tocando) { ultimoComando = null; return; }
   let r;
-  try { r = await api(`/api/comandos?desde=${ultimoComando ?? -1}`); } catch { return; }
+  try { r = await api(`/api/comandos?desde=${ultimoComando ?? -1}`, { ms: 15000 }); } catch { return; }
   const primeira = ultimoComando === null;
   ultimoComando = r.ultimo;
   if (!primeira && r.lista.length) {
@@ -2615,8 +2678,12 @@ function executarComando(a, valor) {
 
 // a TV conta para os celulares o que está tocando
 const idJanela = Math.random().toString(36).slice(2);
+let paradoDesde = 0; // último aviso de "nada tocando"
 function informarAgora() {
   const tela = tocando ? "palco" : ytAtual ? "youtube" : "inicio";
+  if (tela !== "inicio") paradoDesde = 0;
+  else if (WEB && Date.now() - paradoDesde < 55000) return; // parado, um sinal por minuto basta
+  else paradoDesde = Date.now();
   const corpo = { tela, cantor: cantorAtual, janela: idJanela };
   if (tela === "palco" && tocando) Object.assign(corpo, { musica: tocando.id, titulo: tocando.titulo, artista: tocando.artista,
     tempo: tempoAtual(), duracao: tocando.duracaoReal || tocando.duracao, rodando, tom: semitons, sinc,
@@ -2624,7 +2691,7 @@ function informarAgora() {
     guia: !!status.voz_guia, guia_vol: status.volume_guia ?? 35, guia_ok: !!tocando.instr_separado,
     volume: Number($("#volume").value), tamanho_letra: status.tamanho_letra || 100 });
   if (tela === "youtube" && ytAtual) Object.assign(corpo, { titulo: ytAtual.titulo, yt: ytAtual.id });
-  api("/api/agora", { corpo }).catch(() => {});
+  return api("/api/agora", { corpo, ms: 15000 }).catch(() => {});
 }
 repetir(atualizarFila, WEB ? 4000 : 2000);
 atualizarFila();
@@ -2715,7 +2782,6 @@ function mudarLetraPalco(pct) {
   pct = Math.max(60, Math.min(200, pct));
   status.tamanho_letra = pct;
   aplicarTamanhoLetra(pct);
-  mostrarTamanhoLetra(pct);
   canal?.postMessage({ tipo: "tamanho-letra", v: pct });
   clearTimeout(salvarLetraTimer);
   salvarLetraTimer = setTimeout(() => api("/api/config", { corpo: { tamanho_letra: pct } }).catch(() => {}), 400);
@@ -2845,15 +2911,6 @@ $("#rc-nota-ativa").addEventListener("change", async (e) => {
   canal?.postMessage({ tipo: "config" });
   toast(status.nota_ativa ? "Nota ligada" : "Nota desligada: o app não usa o microfone", 2000);
 });
-function mostrarTamanhoLetra(pct) {
-  $("#cfg-letra").value = pct;
-  $("#cfg-letra-valor").textContent = `${pct}%`;
-  $("#previa-letra").style.setProperty("--escala-letra", pct / 100);
-}
-$("#cfg-letra").addEventListener("input", (e) => mostrarTamanhoLetra(Number(e.target.value)));
-$("#cfg-letra-menos").addEventListener("click", () => mostrarTamanhoLetra(Math.max(60, Number($("#cfg-letra").value) - 10)));
-$("#cfg-letra-mais").addEventListener("click", () => mostrarTamanhoLetra(Math.min(200, Number($("#cfg-letra").value) + 10)));
-
 $("#sub-abas").addEventListener("click", (ev) => {
   const b = ev.target.closest("button[data-sub]");
   if (!b) return;
@@ -2864,8 +2921,7 @@ $("#sub-abas").addEventListener("click", (ev) => {
 
 let cfgLido = {}; // como as configurações estavam ao abrir: "Salvar" só manda o que foi mudado aqui
 function cfgTela() {
-  return { youtube_api_key: $("#cfg-chave").value, permitir_download_youtube: $("#cfg-download").checked,
-    nota_ativa: $("#cfg-nota").checked, tamanho_letra: Number($("#cfg-letra").value) };
+  return { youtube_api_key: $("#cfg-chave").value, permitir_download_youtube: $("#cfg-download").checked };
 }
 // Admin pelo celular: sem a senha, a tela de Admin mostra só o login
 let acesso = { local: true, admin: true, senha: false };
@@ -2887,7 +2943,7 @@ if (PALCO) repetir(verAcesso, 60000);
 async function verAcesso() {
   try { acesso = await api("/api/admin/eu"); } catch { if (PALCO) return acesso; /* servidor fora: fica como estava */ }
   if (WEB && PALCO) mostrarEmprestado(acesso.palco);
-  else if (WEB && !acesso.admin) return location.replace("/login?volta=/"), acesso; // o site é do admin; os convidados usam /celular
+  else if (WEB && !acesso.admin) return pedirLogin(), acesso; // o site é do admin; os convidados usam /celular
   document.body.classList.toggle("sem-admin", !acesso.admin);
   document.body.classList.toggle("admin-celular", acesso.admin && !acesso.local);
   $("#adm-login").classList.toggle("escondido", acesso.admin);
@@ -3030,23 +3086,12 @@ async function carregarAdmin() {
   $("#cfg-senha-endereco").textContent = (s.endereco_celular || "").replace(/\/celular$/, "/#admin");
   $("#cfg-chave").value = c.youtube_api_key;
   $("#cfg-download").checked = c.permitir_download_youtube;
-  $("#cfg-nota").checked = c.nota_ativa !== false;
-  mostrarTamanhoLetra(c.tamanho_letra || 100);
   cfgLido = cfgTela();
-  $("#cfg-endereco").textContent = s.endereco_celular || "";
   demucsOk = Boolean(s.demucs);
-  const linha = (rot, ok, txt) => `<li><span class="rot">${rot}</span><span class="val ${ok ? "sim" : "nao"}">${ok ? "✓" : "✗"} ${txt}</span></li>`;
-  $("#cfg-status").innerHTML = [
-    linha("Remover a voz", s.demucs, s.demucs ? "Demucs instalado" : "Demucs não instalado (veja o LEIAME)"),
-    linha("Buscar e baixar", s.ytdlp, s.ytdlp ? "yt-dlp instalado" : "yt-dlp não instalado (veja o LEIAME)"),
-    `<li><span class="rot">Pasta de músicas</span><span class="val"><code>${esc(s.pasta_musicas)}</code></span></li>`,
-    `<li><span class="rot">Gravações</span><span class="val"><code>${esc(s.pasta_musicas.replace(/musicas\/?$/, "gravacoes"))}</code></span></li>`,
-  ].join("");
   await atualizarFilaVoz();
   renderLista();
   carregarGravacoes();
 }
-$("#cfg-qr").addEventListener("click", () => $("#dlg-qr").showModal());
 
 // ---------------------------------------------------------------- painéis "Preparar a nota" e "Preparando agora"
 // Os dois mostram a mesma fila do Demucs (uma música por vez): a nota é um pedaço dela.
@@ -3249,6 +3294,7 @@ if (!MODO_PALCO) {
     if (b.id === "btn-trocar-letra") return abrirTrocaLetra(); // a janela abre aqui
     if (palcoVivo()) canal.postMessage({ tipo: "clicar", id: b.id });
   }, true);
+  for (const fim of ["pointerup", "pointercancel"]) ctl.addEventListener(fim, () => setTimeout(() => (arrastandoRc = false)), true);
   for (const tipo of ["input", "change", "pointerdown"]) {
     ctl.addEventListener(tipo, (ev) => {
       const el = ev.target;
@@ -3286,7 +3332,7 @@ if (!MODO_PALCO) {
     }
     // o celular do cantor também muda o tamanho da letra: o painel acompanha
     if (d.tamanho_letra && d.tamanho_letra !== status.tamanho_letra) {
-      status.tamanho_letra = d.tamanho_letra; mostrarTamanhoLetra(d.tamanho_letra);
+      status.tamanho_letra = d.tamanho_letra;
     }
     if (d.atraso_som != null && d.atraso_som !== status.atraso_som) { status.atraso_som = d.atraso_som; mostrarAtraso(d.atraso_som); }
     for (const [id, x] of Object.entries(d.ctrl || {})) {
@@ -3437,7 +3483,7 @@ if (!MODO_PALCO) {
       letra: { on: letraNerdoke, ok: !!tocando.video && linhas.length > 0,
         motivo: tocando.video ? "Esta música não tem letra sincronizada." : "Sem vídeo: a letra do nerdookê já aparece." },
       nota: { on: notaLigada && notaPermitida(), ok: !!melodia && notaPermitida(),
-        motivo: notaPermitida() ? semMelodia : "A nota está desligada em Admin → Configurações.", preparar: prep && notaPermitida() },
+        motivo: notaPermitida() ? semMelodia : "A nota está desligada na aba Palco.", preparar: prep && notaPermitida() },
       mic: { on: monitorLigado, ok: true },
       dueto: { on: duetoLigado, ok: linhas.length > 0, motivo: "Precisa da letra sincronizada." },
       gravar: { on: !!gravacao, ok: true },
@@ -3507,6 +3553,7 @@ if (!MODO_PALCO) {
 
 // ================================================================ importação das sugestões (Admin → Catálogo)
 let impFeitas = null, impQtd = Number(localStorage.getItem("impQtd") || 10), impDados = null;
+if (/^[01]$/.test(localStorage.getItem("impEstilos") || "")) localStorage.removeItem("impEstilos"); // antes guardava também se o painel estava aberto
 const impMarcados = new Set([].concat(lerJSON("impEstilos", []) || []));
 const MIN_POR_MUSICA = { baixar: 0.4, voz: 3, melodia: 0.2 }; // medido: ~25 s para baixar, ~3 min para tirar a voz, ~10 s só a melodia
 function duracaoTexto(min) {
@@ -3771,9 +3818,9 @@ function mostrarEstilosImport(sim) {
   $("#imp-escolha").classList.toggle("escondido", !sim);
   $("#imp-estilos-alternar").setAttribute("aria-expanded", String(sim));
   $("#imp-estilos-alternar .imp-seta").textContent = sim ? "▾" : "▸";
-  localStorage.setItem("impEstilos", sim ? "1" : "0");
+  localStorage.setItem("impEstilosAberto", sim ? "1" : "0");
 }
-mostrarEstilosImport(localStorage.getItem("impEstilos") === "1");
+mostrarEstilosImport(localStorage.getItem("impEstilosAberto") === "1");
 $("#imp-estilos-alternar").addEventListener("click", () => mostrarEstilosImport($("#imp-escolha").classList.contains("escondido")));
 $("#imp-pausar").addEventListener("click", () => acaoImport({ acao: "pausar" }, "A importação pausa depois da música atual"));
 $("#imp-continuar").addEventListener("click", () => acaoImport({ acao: "continuar" }, "Importação retomada"));
@@ -3936,18 +3983,12 @@ window.__videoke = { audio: () => ctx, saida: () => ganho, tempo: () => tempoAtu
 
 // ---------------------------------------------------------------- tema de cores
 const TEMAS = ["noite", "tropical", "ambar"];
-const coresTema = {};
-function corTema(v) {
-  if (!coresTema[v]) coresTema[v] = getComputedStyle(document.documentElement).getPropertyValue(v).trim() || "#ffcf3f";
-  return coresTema[v];
-}
 function aplicarTema(tema, suave = false) {
   tema = TEMAS.includes(tema) ? tema : "noite";
   const raiz = document.documentElement;
   if (raiz.dataset.tema === tema) return marcarTema(tema);
   if (suave) { raiz.classList.add("trocando-tema"); setTimeout(() => raiz.classList.remove("trocando-tema"), 900); }
   raiz.dataset.tema = tema;
-  for (const k in coresTema) delete coresTema[k];
   try { localStorage.setItem("tema", tema); } catch { /* sem localStorage */ }
   marcarTema(tema);
 }

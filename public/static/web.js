@@ -14,6 +14,7 @@ if (WEB && location.pathname.startsWith("/celular") && location.hash.length > 20
 const NO_CELULAR = location.pathname.startsWith("/celular");
 export const PALCO = (WEB && !NO_CELULAR && /^#p=([\w.-]{40,700})$/.exec(location.hash)?.[1]) || "";
 if (PALCO) document.cookie = `palco=${PALCO}; path=/; SameSite=Strict${location.protocol === "https:" ? "; Secure" : ""}`;
+if (WEB && NO_CELULAR) addEventListener("hashchange", () => { if (location.hash.length > 20) location.reload(); }); // leu outro QR code nesta mesma aba
 if (WEB && !NO_CELULAR) addEventListener("hashchange", () => { if (location.hash.startsWith("#p=")) location.reload(); });
 
 // a janela do palco do admin guarda qual sala é a dela: recarregar não gera outro link

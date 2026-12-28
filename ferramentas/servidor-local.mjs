@@ -47,4 +47,4 @@ http.createServer(async (req, res) => {
   if (!fs.existsSync(arq) || !fs.statSync(arq).isFile()) { res.statusCode = 404; return res.end("não encontrado"); }
   res.setHeader("Content-Type", TIPOS[path.extname(arq)] || "application/octet-stream");
   fs.createReadStream(arq).pipe(res);
-}).listen(PORTA, () => console.log(`nerdookê em http://localhost:${PORTA}`));
+}).listen(PORTA, "127.0.0.1", () => console.log(`nerdookê em http://localhost:${PORTA}`));

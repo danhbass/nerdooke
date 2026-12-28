@@ -2,9 +2,13 @@
 // A sessão do admin e o convite da sala são assinados com SEGREDO (HMAC).
 import crypto from "node:crypto";
 
-export const EMAIL_ADMIN = (process.env.ADMIN_EMAIL || "danielrenato@outlook.com").trim().toLowerCase();
+// o email do admin não aparece aqui (este código é público): sem ADMIN_EMAIL na Vercel, vale o que tem este resumo SHA-256
+const resumo = (t) => crypto.createHash("sha256").update(t).digest("hex");
+const RESUMO_ADMIN = process.env.ADMIN_EMAIL ? resumo(process.env.ADMIN_EMAIL.trim().toLowerCase())
+  : "3ea0232d5c24b1781fa92527219f514bd3f20d8ca4e8515a218ad81de2cea934";
+export const emailDoAdmin = (email) => iguais(resumo(String(email).trim().toLowerCase()), RESUMO_ADMIN);
 const DIAS_SESSAO = 1; // o celular esquecido com o login aberto perde o acesso no dia seguinte
-export const DIAS_SALA = 7;
+const MAX_SESSAO = 2 * 864e5; // renovado pelo palco ou não, depois de 2 dias entra com a senha de novo
 
 function segredo() {
   const s = process.env.SEGREDO || "";
@@ -39,9 +43,11 @@ export function senhaConfere(senha) {
 }
 
 // ---------------------------------------------------------------- sessão do admin (cookie)
-export function criarSessao(email) {
-  const dados = b64(JSON.stringify({ e: email, x: Date.now() + DIAS_SESSAO * 864e5 }));
-  return `${dados}.${assinar("sessao|" + dados)}`;
+// A assinatura leva junto o hash da senha: trocar a senha derruba todos os logins abertos.
+const assinarSessao = (dados) => assinar(`sessao|${process.env.ADMIN_SENHA_HASH || ""}|${dados}`);
+export function criarSessao(inicio = Date.now()) {
+  const dados = b64(JSON.stringify({ i: inicio, x: Math.min(Date.now() + DIAS_SESSAO * 864e5, inicio + MAX_SESSAO) }));
+  return `${dados}.${assinarSessao(dados)}`;
 }
 
 export function lerCookie(req, nome) {
@@ -52,16 +58,16 @@ export function lerCookie(req, nome) {
   return "";
 }
 
-export function fimSessao(req) {
+// a sessão de quem pede: { i: quando entrou com a senha, x: até quando vale }, ou null
+export function sessao(req) {
   try {
     const [dados, sig] = lerCookie(req, "sessao").split(".");
-    if (!dados || !sig || !iguais(sig, assinar("sessao|" + dados))) return false;
+    if (!dados || !sig || !iguais(sig, assinarSessao(dados))) return null;
     const s = JSON.parse(Buffer.from(dados, "base64url").toString());
-    // o segundo limite derruba também os logins antigos, feitos quando a validade era de 30 dias
-    return s.e === EMAIL_ADMIN && s.x > Date.now() && s.x <= Date.now() + DIAS_SESSAO * 864e5 + 6e4 && s.x;
-  } catch { return false; }
+    return Date.now() < Math.min(s.x, s.i + MAX_SESSAO) ? s : null;
+  } catch { return null; }
 }
-export const ehAdmin = (req) => Boolean(fimSessao(req)); // fimSessao: até quando o login vale (ou false)
+export const ehAdmin = (req) => Boolean(sessao(req));
 
 export function cookieSessao(req, valor, dias = DIAS_SESSAO) {
   const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host || "");
@@ -75,10 +81,7 @@ export function novaSala() {
   return b64(crypto.randomBytes(15)); // 20 caracteres
 }
 
-export function convite(sala, ate = Infinity) {
-  const exp = Math.min(Date.now() + DIAS_SALA * 864e5, ate); // o convite de um palco emprestado vence junto com ele
-  return { sala, exp, convite: `${sala}.${exp}.${assinar(`sala|${sala}|${exp}`)}` };
-}
+export const convite = (sala, exp) => `${sala}.${exp}.${assinar(`sala|${sala}|${exp}`)}`;
 
 export function conviteValido(texto) {
   try {
@@ -131,13 +134,19 @@ export function postSeguro(req) {
 }
 
 export async function corpo(req) {
-  if (req.body && typeof req.body === "object") return req.body; // a Vercel já leu
-  let txt = "";
-  for await (const parte of req) {
-    txt += parte;
-    if (txt.length > 16 * 1024) throw new Erro(413, "pedido grande demais");
+  const MAX = 16 * 1024, grande = () => new Erro(413, "pedido grande demais");
+  if (Number(req.headers["content-length"]) > MAX) throw grande();
+  let d = req.body; // a Vercel já leu
+  if (d && typeof d === "object") { if (JSON.stringify(d).length > MAX) throw grande(); } else {
+    let txt = "";
+    for await (const parte of req) {
+      txt += parte;
+      if (txt.length > MAX) throw grande();
+    }
+    try { d = JSON.parse(txt || "{}"); } catch { throw new Erro(400, "JSON inválido"); }
   }
-  try { return JSON.parse(txt || "{}"); } catch { throw new Erro(400, "JSON inválido"); }
+  if (!d || typeof d !== "object" || Array.isArray(d)) throw new Erro(400, "JSON inválido");
+  return d;
 }
 
 export function rota(fn) {

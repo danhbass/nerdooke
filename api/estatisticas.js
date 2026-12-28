@@ -1,4 +1,4 @@
-// GET /api/estatisticas (só admin) → {ativo, palcos, top, diferentes}; com ?sala=... → {tocadas: [...]} daquele palco
+// GET /api/estatisticas (só admin) → {ativo, palcos}; com ?sala=... → {tocadas: [...]} daquele palco
 import { Erro, ehAdmin, json, rota } from "./_comum.js";
 import { resumo, tocadas, temRegistro } from "./_registro.js";
 

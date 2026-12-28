@@ -214,7 +214,7 @@ async function abrirPrevia(alvo) {
       : `/api/previa-yt?id=${alvo.yt.id}&titulo=${encodeURIComponent(alvo.yt.titulo)}&canal=${encodeURIComponent(alvo.yt.canal || "")}&duracao=${alvo.yt.duracao || 0}`);
     if (pv !== meu) return;
     pv.dados = d;
-    if (alvo.musica) pv.tom = d.tom || 0;
+    if (alvo.musica && !pv.tomMexido) pv.tom = d.tom || 0; // não desfaz o tom escolhido enquanto carregava
     if (alvo.yt && d.trecho_possivel != null && semTrecho === d.trecho_possivel) { // o computador mudou o download
       semTrecho = !d.trecho_possivel;
       $("#pv-bloco-tom").classList.toggle("escondido", semTrecho);
@@ -325,6 +325,7 @@ $("#pv-ouvir-inicio").addEventListener("click", () => ouvirTrecho("inicio"));
 $("#pv-ouvir-refrao").addEventListener("click", () => ouvirTrecho("refrao"));
 function mudarTom(dt) {
   if (!pv) return;
+  pv.tomMexido = true;
   pv.tom = Math.max(-12, Math.min(12, pv.tom + dt));
   mostrarTom();
   if (pv.parte) { const p = pv.parte; pv.parte = null; ouvirTrecho(p); }
@@ -361,12 +362,13 @@ $("#pv-fila").addEventListener("click", async (ev) => {
 
 // ---------------------------------------------------------------- fila e tocando agora
 let atualizando = false, filaHtml = "";
+let conviteVencido = 0;
 async function atualizar() {
-  if (atualizando || document.hidden) return;
+  if (atualizando || document.hidden || Date.now() < conviteVencido) return;
   atualizando = true;
   let r;
   try { r = await api("/api/fila"); } catch (e) {
-    if (WEB && /QR code/.test(e.message)) toast(e.message, 6000);
+    if (WEB && /QR code/.test(e.message)) { toast(e.message, 6000); conviteVencido = Date.now() + 60000; } // só avisa de novo daqui a 1 minuto
     return;
   } finally { atualizando = false; }
   podeBaixar = r.pode_baixar;

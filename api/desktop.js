@@ -8,7 +8,7 @@
 // Baixar, tirar a voz, importar e editar músicas continuam só no computador (o drive.py traz o resultado para cá).
 import crypto from "node:crypto";
 import zlib from "node:zlib";
-import { DIAS_PALCO, Erro, convite, conviteValido, cookieSessao, corpo, criarSessao, EMAIL_ADMIN, ehAdmin, fimSessao, json, lerCookie, linkPalco, novaSala, palcoValido, postSeguro, rota, tokenPalco } from "./_comum.js";
+import { DIAS_PALCO, Erro, convite, conviteValido, cookieSessao, corpo, criarSessao, ehAdmin, json, lerCookie, linkPalco, novaSala, palcoValido, postSeguro, rota, sessao, tokenPalco } from "./_comum.js";
 import { arquivo, dados, faixa, lerJSON, marca, pedaco, temDrive, texto, venceEm } from "./_drive.js";
 import { apagarHistorico, palcoVivo, redis, registrarMusica, registrarPalco, temRegistro } from "./_registro.js";
 import { buscarApi, buscarGratis } from "./_busca.js";
@@ -27,7 +27,7 @@ const ehVideo = (id) => /^[A-Za-z0-9_-]{11}$/.test(id || "");
 // Cada vez que o admin abre o palco nasce uma sala dele, com link de 24 horas; todas dividem a mesma fila, para quem já
 // leu o QR code não perder o lugar se o palco for fechado e aberto de novo. A mais nova é a "atual" (o QR do controle).
 // o do admin vale as 24 h do palco; o de um emprestado (que dura até 7 dias) vale de 18 a 24 h e muda a cada 6 h
-const conviteDaSala = (p) => convite(p.sala, p.meu || p.dono ? p.exp : Math.min(Math.ceil(Date.now() / DIA * 4) * DIA / 4 + DIA * 3 / 4, p.exp)).convite;
+const conviteDaSala = (p) => convite(p.sala, p.meu || p.dono ? p.exp : Math.min(Math.ceil(Date.now() / DIA * 4) * DIA / 4 + DIA * 3 / 4, p.exp));
 
 // os palcos que valem, do admin e emprestados (lidos no máximo a cada 5 s por servidor)
 let salasLidas = null;
@@ -42,11 +42,16 @@ function lerSalas(jaLidas) {
   }
   return salasLidas.p;
 }
-// não achou: outro servidor pode ter acabado de criar esta sala, então lê de novo antes de recusar
+// não achou: outro servidor pode ter acabado de criar esta sala, então lê de novo antes de recusar. Uma sala que acabou não
+// volta: fica anotada, para um celular esquecido com o link antigo não gastar o banco a cada pergunta
+const acabadas = new Set();
 async function acharSala(id) {
-  if (!id) return null;
-  const lidas = lerSalas();
-  return (await lidas).por.get(id) || (await lerSalas(lidas)).por.get(id) || null;
+  if (!id || acabadas.has(id)) return null;
+  const lidas = lerSalas(), p = (await lidas).por.get(id) || (await lerSalas(lidas)).por.get(id);
+  if (p) return p.exp > Date.now() ? p : null;
+  if (acabadas.size > 500) acabadas.clear();
+  acabadas.add(id);
+  return null;
 }
 const POR_SALA = ["fila", "vez", "agora", "cmd", "seq", "config", "tons", "sinc", "dueto"];
 const chaveDe = (sala, n) => `nd:p:${sala}:${n}`;
@@ -76,9 +81,10 @@ async function guardarSala(p) {
   await registrarPalco(p.sala, { nome: p.nome, tipo: p.meu ? "admin" : "emprestado", exp: p.exp });
   salasLidas = null;
 }
-// grava; o que é de um palco emprestado some do banco um dia depois de ele vencer
+// grava; o que é de um palco emprestado some do banco um dia depois de ele vencer. A fila do admin (com os nomes de quem
+// pediu) some 2 dias depois do último pedido, mesmo que ninguém finalize o palco
 function gravar(cx, cmds) {
-  if (!cx.emprestado) return redis(cmds);
+  if (!cx.emprestado) return redis([...cmds, ...(cmds.some((c) => c[1] === "nd:fila") ? [["EXPIRE", "nd:fila", "172800"]] : [])]);
   const seg = String(Math.ceil((cx.exp - Date.now() + DIA) / 1000)), pre = chaveDe(cx.sala, "");
   const ks = new Set(cmds.filter((c) => /^(SET|HSET|RPUSH|INCR)$/.test(c[0]) && !c.includes("EX") && c[1].startsWith(pre)).map((c) => c[1]));
   return redis([...cmds, ...[...ks].map((k) => ["EXPIRE", k, seg])]);
@@ -264,7 +270,8 @@ async function get(req, res, r, q, cx) {
   if (r === "comandos") {
     const desde = Number(q.get("desde") ?? -1), [n] = await redis([["GET", cx.k("seq")]]), ultimo = Number(n) || 0;
     const lista = desde >= 0 && ultimo > desde ? (await redis([["LRANGE", cx.k("cmd"), "-50", "-1"]]))[0].map((x) => ler(x, null)).filter((c) => c && c.seq > desde).sort((a, b) => a.seq - b.seq) : [];
-    return json(res, 200, { ultimo, lista });
+    // o número sai antes do comando: se a lista ainda não o tem, o palco pergunta de novo a partir do último que recebeu
+    return json(res, 200, { ultimo: ultimo > desde && desde >= 0 ? lista.at(-1)?.seq ?? desde : ultimo, lista });
   }
   if (r === "palcos" && cx.dono) { // do admin: o link é o convite do QR code; emprestado: o link abre o palco
     const { por, atual } = await lerSalas();
@@ -343,15 +350,16 @@ async function post(req, res, r, cx) {
   if (r === "agora") {
     const antes = ler((await redis([["GET", cx.k("agora")]]))[0], {});
     if (!["palco", "youtube"].includes(d.tela) && ["palco", "youtube"].includes(antes.tela) && d.janela !== antes.janela && Date.now() / 1000 - antes.visto < 15) return json(res, 200, { ok: true });
-    const a = Object.fromEntries(["musica", "titulo", "artista", "cantor", "tempo", "duracao", "rodando", "tom", "sinc", "nota", "tela", "guia", "guia_vol", "guia_ok", "volume", "janela", "tamanho_letra", "yt"].map((k) => [k, d[k] ?? null]));
+    const a = Object.fromEntries(["musica", "titulo", "artista", "cantor", "tempo", "duracao", "rodando", "tom", "sinc", "nota", "tela", "guia", "guia_vol", "guia_ok", "volume", "janela", "tamanho_letra", "yt"]
+      .map((k) => [k, typeof d[k] === "string" ? limpo(d[k], 200) : ["number", "boolean"].includes(typeof d[k]) ? d[k] : null]));
     a.visto = Date.now() / 1000;
     // conta uma vez a cada vez que alguém canta, depois de 30 s (no vídeo do YouTube, 30 s com ele aberto)
     const doCatalogo = a.tela === "palco" && /^[0-9a-f]{12}$/.test(a.musica || "");
     a.chave = doCatalogo ? a.musica : a.tela === "youtube" && ehVideo(a.yt) ? a.yt : null;
     a.desde = a.chave && antes.chave === a.chave ? antes.desde : a.visto;
     const cmds = [], cantou = Boolean(a.chave) && (doCatalogo ? a.tempo >= 30 : a.visto - a.desde >= 30), nova = cantou && antes.contada !== a.chave;
-    if (nova && doCatalogo) cmds.push(["HINCRBY", "nd:vezes", a.musica, "1"],
-      ["HSET", "nd:cantadas", a.musica, JSON.stringify({ titulo: limpo(a.titulo, 200), artista: limpo(a.artista, 200), ultima: a.visto })]);
+    const x = nova && doCatalogo && await musica(a.musica).catch(() => null); // o nome vem do catálogo, não de quem pede
+    if (x) cmds.push(["HINCRBY", "nd:vezes", x.id, "1"], ["HSET", "nd:cantadas", x.id, JSON.stringify({ titulo: x.titulo, artista: x.artista, ultima: a.visto })]);
     a.contada = cantou ? a.chave : null;
     // histórico do Admin → Salas: o palco dá sinal uma vez por minuto, e cada música entra com o título, sem o nome de quem cantou
     const sinal = a.visto - (antes.registrado || 0) >= 60;
@@ -361,9 +369,10 @@ async function post(req, res, r, cx) {
       hist && sinal && registrarPalco(cx.sala, { nome: cx.nome || "Palco do admin", tipo: cx.emprestado ? "emprestado" : "admin", exp: cx.exp }),
       hist && sinal && palcoVivo(cx.sala, true),
       hist && nova && registrarMusica(cx.sala, a.chave, [limpo(a.titulo, 80), limpo(a.artista, 40)].filter(Boolean).join(" · "))]);
-    // o login vale 24 h; com o palco aberto ele se renova, para a festa não parar no meio
-    const renova = cx.dono && a.tela !== "inicio" && fimSessao(req) - Date.now() < DIA / 2;
-    return json(res, 200, { ok: true }, renova ? { "Set-Cookie": cookieSessao(req, criarSessao(EMAIL_ADMIN)) } : {});
+    // o login vale 24 h e se renova enquanto uma música toca, para a festa não parar no meio (até 2 dias depois da senha).
+    // Uma música pausada ou um vídeo esquecido aberto não renovam
+    const s = cx.dono && (a.tela === "palco" ? a.rodando === true : a.tela === "youtube" && a.visto - a.desde < 900) && sessao(req);
+    return json(res, 200, { ok: true }, s && s.x - Date.now() < DIA / 2 && s.i + 2 * DIA > s.x + 6e4 ? { "Set-Cookie": cookieSessao(req, criarSessao(s.i)) } : {});
   }
   if ((m = /^tom\/([0-9a-f]{12})$/.exec(r))) {
     const x = await musica(m[1]), v = numero(d.tom, -12, 12);

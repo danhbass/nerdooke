@@ -5,21 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Política de privacidade · nerdookê</title>
 <meta name="description" content="Que dados o nerdookê usa, para que servem, onde ficam e como apagar.">
-<link rel="icon" href="/marca/icone.svg">
+<link rel="icon" href="/static/marca/icone.svg">
 <link rel="stylesheet" href="/css/estilo.css">
-<style>
-.texto { max-width: 720px; margin: 0 auto; padding: 32px 20px 60px; line-height: 1.65; }
-.texto .logo { display: block; width: 220px; max-width: 70%; margin: 0 auto 24px; }
-.texto h1 { font-size: 1.7rem; line-height: 1.25; margin: 0 0 8px; }
-.texto h2 { font-size: 1.15rem; margin: 32px 0 8px; }
-.texto li { margin: 6px 0; }
-.texto a:not(.btn) { color: inherit; text-decoration: underline; }
-.texto footer { margin-top: 40px; opacity: .8; }
-</style>
 </head>
 <body>
 <main class="texto">
-<img class="logo" src="/marca/logo-sem-fundo.svg" alt="nerdookê">
+<img class="logo" src="/static/marca/logo-sem-fundo.svg" alt="nerdookê">
 <h1>Política de privacidade do nerdookê</h1>
 <p>Atualizada em 28 de dezembro de 2026.</p>
 <p>O nerdookê (nerdooke) é um karaokê caseiro, sem fins comerciais. Ele não tem anúncios, não vende dados e não usa ferramentas de rastreamento próprias.</p>
@@ -36,20 +27,20 @@
 
 <h2>Dados de quem canta</h2>
 <ul>
-<li><b>Nome e música escolhida:</b> o nome que a pessoa digita e um código aleatório do celular dela servem para montar a fila. Saem da fila quando a música começa ou é retirada. O nome de quem está na vez fica guardado por até 6 horas.</li>
-<li><b>Músicas cantadas:</b> fica guardado quantas vezes cada música foi cantada e quando foi a última, sem o nome de quem cantou.</li>
+<li><b>Nome e música escolhida:</b> o nome que a pessoa digita e um código aleatório do celular dela servem para montar a fila. Saem da fila quando a música começa, quando é retirada ou, no máximo, 2 dias depois do último pedido (na festa de um palco emprestado, um dia depois de ele vencer). O nome de quem está na vez fica guardado por até 6 horas.</li>
+<li><b>Músicas cantadas:</b> fica guardado quantas vezes cada música foi cantada e quando foi a última, sem o nome de quem cantou e sem prazo para apagar.</li>
 <li><b>Microfone:</b> usado só na tela do palco, com permissão, para calcular a nota e ouvir a voz na hora. O som é tratado no próprio aparelho: o site não o grava nem o envia.</li>
 <li><b>No navegador:</b> nome, código do celular, convite do QR code e preferências ficam guardados no próprio aparelho. Para apagar, limpe os dados do site no navegador.</li>
-<li><b>Cookies:</b> um mantém quem administra conectado por até 24 horas sem uso do palco. Outro guarda o código de um palco emprestado, só no computador que abriu o link.</li>
+<li><b>Cookies:</b> um mantém quem administra conectado por 24 horas, ou por até 2 dias se o palco estiver tocando. Outro guarda o código de um palco emprestado, só no computador que abriu o link.</li>
 </ul>
 <p>O nerdookê também guarda o nome dado a cada palco (como “Aniversário da Ana”) e as músicas tocadas nele, sem o nome de quem cantou. Esse histórico é apagado após 400 dias sem uso, e só quem administra o vê.</p>
 
 <h2>Serviços usados</h2>
 <ul>
 <li><b>Vercel:</b> hospeda o site e pode registrar dados técnicos de acesso, como o endereço IP.</li>
-<li><b>Upstash:</b> guarda a fila, as configurações e a contagem de músicas.</li>
+<li><b>Upstash:</b> guarda a fila, as configurações, o histórico e a contagem de músicas. A cada tentativa de login, guarda por 15 minutos um código derivado do endereço IP, para barrar quem tenta adivinhar a senha.</li>
 <li><b>Google Drive:</b> guarda as músicas e as letras.</li>
-<li><b>YouTube:</b> busca e toca vídeos de karaokê. Ao tocar um vídeo, o YouTube recebe dados do navegador, conforme a <a href="https://policies.google.com/privacy" rel="noopener">Política de Privacidade do Google</a>.</li>
+<li><b>YouTube:</b> busca e toca vídeos de karaokê. Ao mostrar as capas dos vídeos na busca ou tocar um deles, o YouTube recebe dados do navegador, conforme a <a href="https://policies.google.com/privacy" rel="noopener">Política de Privacidade do Google</a>.</li>
 <li><b>LRCLIB:</b> recebe o nome da música para buscar a letra.</li>
 </ul>
 
