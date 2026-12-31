@@ -688,6 +688,7 @@ body.modo-palco .qr-canto.desligado { display: none !important; }
 .dli-lista label:hover { background: var(--linha-hover); }
 .dli-lista input { accent-color: var(--destaque); width: 18px; height: 18px; }
 .dli-nome { flex: 1; }
+.dli-tag { flex: none; max-width: 190px; margin-right: 6px; font-size: 13px; padding: 4px 6px; background: var(--fundo); color: var(--texto); border: 1px solid var(--borda); border-radius: 8px; }
 .dli-nome small { color: var(--apagado); margin-left: 4px; }
 .dli-sit { font-size: 12px; color: var(--apagado); border: 1px solid var(--borda); border-radius: 99px; padding: 2px 8px; white-space: nowrap; }
 .dli-bloq { opacity: .55; }

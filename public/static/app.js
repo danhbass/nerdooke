@@ -3851,7 +3851,7 @@ async function acaoImport(corpo, msg) {
   vigiarImportacao();
 }
 // janela para escolher o que importar (por estilos ou por artista)
-let dli = { itens: [], marcadas: new Set(), pedido: null, seq: 0, carregando: false };
+let dli = { itens: [], marcadas: new Set(), tags: {}, pedido: null, seq: 0, carregando: false };
 const dliChave = (x) => `${norm(x.titulo)}|${norm(x.artista)}`;
 const dliSemLetra = (x) => /sem letra$/.test(x.situacao); // nem simples: marcada, entra só o áudio
 const dliPode = (x) => x.situacao === "nova" || dliSemLetra(x); // as outras não dá para marcar
@@ -3860,6 +3860,12 @@ const dliGrupo = (x) => (x.fora ? "⛔ Ficam de fora (sem letra nenhuma ou em ou
 function dliVisiveis() {
   const f = norm($("#dli-filtro").value || ""), ocultar = $("#dli-ocultar").checked;
   return dli.itens.filter((x) => (!f || norm(`${x.titulo} ${x.artista} ${x.categoria}`).includes(f)) && !(ocultar && dliJaTem(x)));
+}
+// estilos que podem ser escolhidos (sem as listas, como ⭐ Clássicos)
+function dliTags(atual) {
+  const t = new Set([...(sugestoes?.categorias || []).filter((c) => !c.todas && !c.historico).map((c) => c.nome), ...catalogo.flatMap((x) => x.tags)]);
+  if (atual) t.add(atual);
+  return [...t].filter((n) => !/^(🔎|🎤)/u.test(n)).sort((a, b) => a.replace(/^[^\p{L}]+/u, "").localeCompare(b.replace(/^[^\p{L}]+/u, ""), "pt-BR"));
 }
 function renderDli() {
   const visiveis = dliVisiveis();
@@ -3877,6 +3883,8 @@ function renderDli() {
     const bloqueada = !dliPode(x);
     const ouvir = /^https:\/\/[a-z0-9-]+\.dzcdn\.net\//.test(x.previa || "")
       ? `<button type="button" class="dli-ouvir${dliTocando === x.previa ? " tocando" : ""}" data-previa="${esc(x.previa)}" title="Ouvir 30 segundos">${dliTocando === x.previa ? "⏸" : "▶"}</button>` : "";
+    const tag = dli.tags[k] ?? x.tag, tags = x.tag === undefined || bloqueada ? "" : `<select class="dli-tag" data-tag-de="${esc(k)}" aria-label="Tag de ${esc(x.titulo)}" title="Estilo sugerido: pode trocar">
+      <option value="">🏷 Escolher ao baixar</option>${dliTags(tag).map((t) => `<option ${t === tag ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
     return `${cab}<li class="${bloqueada ? "dli-bloq" : ""}">${ouvir}<label>
       <input type="checkbox" data-k="${esc(k)}" ${dli.marcadas.has(k) ? "checked" : ""} ${bloqueada ? "disabled" : ""}>
       <span class="dli-nome"><b>${esc(x.titulo)}</b> <small>${esc(x.artista)}</small></span>
@@ -3884,7 +3892,7 @@ function renderDli() {
       ${x.apagada ? `<span class="dli-sit">🗑 você tinha apagado</span>` : ""}
       ${x.letra_simples ? `<span class="dli-sit dli-semletra" title="Não há letra sincronizada pronta: depois de tirar a voz, o nerdookê sincroniza a letra ouvindo o cantor (uns 2 min a mais)">letra sincronizada pela voz</span>` : ""}
       ${dliSemLetra(x) ? `<span class="dli-sit dli-semletra" title="Não achei letra nenhuma. Marcada, entra só o áudio (dá para pôr a letra depois, no palco)">sem letra · dá para marcar (só o áudio)</span>`
-        : nova ? "" : `<span class="dli-sit">${esc(x.situacao)}</span>`}</label></li>`;
+        : nova ? "" : `<span class="dli-sit">${esc(x.situacao)}</span>`}</label>${tags}</li>`;
   }).join("") || `<li class="aviso-fino">${dli.carregando ? "Procurando…" : "Nada encontrado."}</li>`;
   contarDli();
 }
@@ -3925,7 +3933,7 @@ async function abrirDli(pedido) {
   dli.pedido = pedido;
   const vez = ++dli.seq;
   dli.carregando = true; // enquanto confere, não deixa importar
-  dli.itens = []; dli.marcadas = new Set();
+  dli.itens = []; dli.marcadas = new Set(); dli.tags = {};
   $("#dli-titulo").textContent = pedido.artista ? `As mais tocadas de ${pedido.artista}` : "Escolha o que importar";
   if (!pedido.artista_id) $("#dli-artista").classList.add("escondido");
   $("#dli-filtro").value = "";
@@ -4013,6 +4021,8 @@ $("#dli-lista").addEventListener("change", (ev) => {
       .forEach((y) => (gr.checked ? dli.marcadas.add(dliChave(y)) : dli.marcadas.delete(dliChave(y))));
     return renderDli();
   }
+  const tg = ev.target.closest("select[data-tag-de]");
+  if (tg) { dli.tags[tg.dataset.tagDe] = tg.value; return; }
   const c = ev.target.closest("input[data-k]");
   if (!c) return;
   if (c.checked) dli.marcadas.add(c.dataset.k); else dli.marcadas.delete(c.dataset.k);
@@ -4024,7 +4034,7 @@ $("#dli-todas").addEventListener("click", () => { dli.itens.filter((x) => x.situ
 $("#dli-nenhuma").addEventListener("click", () => { dli.marcadas.clear(); renderDli(); });
 $("#dli-ok").addEventListener("click", async () => {
   const itens = dli.itens.filter((x) => dli.marcadas.has(dliChave(x)))
-    .map((x) => ({ categoria: x.categoria, titulo: x.titulo, artista: x.artista, internacional: !!x.internacional,
+    .map((x) => ({ categoria: x.tag === undefined ? x.categoria : dli.tags[dliChave(x)] ?? x.tag, titulo: x.titulo, artista: x.artista, internacional: !!x.internacional,
       sem_sincronia: dliSemLetra(x) }));
   $("#dlg-import").close();
   await acaoImport({ acao: "importar", itens }, (d) => d.novas ? `${d.novas} música(s) entraram na lista de importação` : "Essas já estavam na lista");
@@ -4176,11 +4186,13 @@ async function verEnvio() {
   $("#site-progresso").style.width = d.total ? `${(d.feitas / d.total) * 100}%` : "0";
   $("#site-enviar").disabled = indo;
   $("#site-enviar").textContent = indo ? "Enviando…" : "☁ Enviar ao site";
+  $("#site-cancelar").classList.toggle("escondido", d.estado !== "rodando" || !d.pid || !!d.final);
   const muitas = /--forcar/.test(d.erro || "");
   $("#site-forcar").classList.toggle("escondido", indo || d.estado !== "erro" || !muitas);
   const mb = (d.bytes / 1e6).toFixed(d.bytes < 1e7 ? 1 : 0).replace(".", ",");
-  $("#site-texto").textContent = indo ? (d.total ? `Conferindo ${d.feitas} de ${d.total} músicas · ${mb} MB enviados. Pode continuar usando o nerdookê.` : "Começando…")
+  $("#site-texto").textContent = indo ? (d.final ? "Terminando: atualizando a lista do site…" : d.total ? `Conferindo ${d.feitas} de ${d.total} músicas · ${mb} MB enviados${d.inicio ? `, desde ${new Date(d.inicio * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : ""}. Pode continuar usando o nerdookê; o que você mudar agora vai no próximo envio.` : "Começando…")
     : d.estado === "erro" ? "⚠ " + (muitas ? d.erro.split("Se elas foram")[0] + "Se você apagou mesmo, confirme no botão abaixo." : d.erro)
+    : d.estado === "cancelado" ? `✕ Envio cancelado em ${dia(d.fim)}. O que já subiu fica guardado e o próximo envio continua dali.`
     : d.estado === "pronta" ? `✓ Enviado em ${dia(d.fim)}: ${d.enviados} arquivo(s) novo(s) ou mudado(s), ${d.apagados} para a lixeira do Drive.` : "";
   const vence = d.vence ?? (d.autorizado_em ? d.autorizado_em + 7 * 86400 : null);
   const resta = vence ? Math.ceil((vence - Date.now() / 1000) / 86400) : vence === 0 ? 99 : null;
@@ -4205,9 +4217,18 @@ async function verPendentes() {
   if ($("#site-pend-lista").dataset.ass !== html) { $("#site-pend-lista").dataset.ass = html; $("#site-pend-lista").innerHTML = html; }
 }
 const pedirEnvio = async (forcar) => {
-  try { sitePedido = Date.now(); await api("/api/site/enviar", { corpo: { forcar } }); await verEnvio(); } catch (e) { sitePedido = 0; toast(e.message, 5000); }
+  try { sitePedido = Date.now(); await api("/api/site/enviar", { corpo: { forcar } }); await verEnvio(); } catch (e) { sitePedido = 0; toast(e.message, 8000); verEnvio().catch(() => {}); }
 };
 $("#site-enviar").addEventListener("click", () => pedirEnvio(false));
+$("#site-cancelar").addEventListener("click", async (ev) => {
+  const b = ev.currentTarget;
+  b.disabled = true;
+  b.textContent = "Cancelando…";
+  try { await api("/api/site/cancelar", { corpo: {} }); sitePedido = 0; toast("Envio cancelado"); } catch (e) { toast(e.message, 5000); }
+  await verEnvio().catch(() => {});
+  b.disabled = false;
+  b.textContent = "✕ Cancelar envio";
+});
 $("#site-forcar").addEventListener("click", () => confirm("Tirar do site todas as músicas apagadas aqui? Elas ficam 30 dias na lixeira do Drive.") && pedirEnvio(true));
 if (!MODO_PALCO && !WEB) { repetir(verEnvio, 2000); verPendentes().catch(() => {}); repetir(verPendentes, 20000); }
 
